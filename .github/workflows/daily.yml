@@ -1,15 +1,15 @@
 # Envoi quotidien autonome, hébergé par GitHub (aucun serveur, aucun PC allumé).
 #
-# Heures en UTC : le Maroc est en UTC+1 (UTC+0 pendant le Ramadan).
-#   06:00 UTC = 07:00 à Rabat -> envoi principal
-#   09:00 UTC = 10:00 à Rabat -> rattrapage : ne fait rien si le message du jour est déjà « sent »
+# Heures en UTC. Depuis le 20 septembre 2026, le Maroc est en UTC+0 toute l'année (tzdata >= 2026c).
+#   07:00 UTC = 07:00 à Rabat -> envoi principal
+#   10:00 UTC = 10:00 à Rabat -> rattrapage : ne fait rien si le message du jour est déjà « sent »
 # GitHub peut démarrer une tâche planifiée avec 5 à 30 min de retard.
 name: Message météo quotidien
 
 on:
   schedule:
-    - cron: "0 6 * * *"
-    - cron: "0 9 * * *"
+    - cron: "0 7 * * *"
+    - cron: "0 10 * * *"
   workflow_dispatch: # bouton « Run workflow » pour tester à la main
     inputs:
       dry_run:
@@ -52,6 +52,7 @@ jobs:
       MAX_ATTEMPTS: "4"
       REQUIRE_APPROVAL: "false"
       DB_PATH: meteo_history.db
+      PYTHONTZPATH: "" # utilise le paquet pip tzdata (version imposée) plutôt que celle du système
     steps:
       - uses: actions/checkout@v4
 

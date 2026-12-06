@@ -1,5 +1,5 @@
 requests>=2.31
 python-dotenv>=1.0
 APScheduler>=3.10,<4
-tzdata>=2024.1 ; sys_platform == "win32"
+tzdata>=2026.3  # >= IANA 2026c : le Maroc est en UTC+0 depuis le 20/09/2026
 pytest>=8.0

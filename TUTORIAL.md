@@ -38,7 +38,7 @@ choix de la catégorie, détection des doublons, stockage, envoi et planificatio
 - Python **3.10 ou plus** (`python --version`)
 - Un compte Google (pour Gemini), un compte OpenWeatherMap, un compte Infobip **ou** Telegram
 - Un terminal et un éditeur de texte
-- Sous Windows : le paquet `tzdata` (déjà présent dans `requirements.txt`), car Windows ne fournit pas la base des fuseaux horaires
+- Le paquet `tzdata` **en version ≥ 2026.3** (déjà dans `requirements.txt`). Windows ne fournit pas de base des fuseaux horaires, et le Maroc est passé en UTC+0 permanent le 20 septembre 2026 : une base plus ancienne place Rabat en UTC+1, donc avec une heure d'avance
 
 ```bash
 git clone <votre-depot> meteo && cd meteo      # ou copiez le dossier
@@ -406,6 +406,7 @@ le nombre de doublons bloqués, la répartition des catégories, le taux de fall
 | Infobip `200` mais message jamais reçu | fenêtre WhatsApp de 24 h fermée | écrire « ok » au numéro expéditeur, utiliser un template, ou passer sur Telegram |
 | Infobip `REJECTED` | numéro destinataire non autorisé (compte d'essai) ou mal formé | numéro vérifié, format `2126XXXXXXXX` sans `+` |
 | `ZoneInfoNotFoundError` (Windows) | base des fuseaux absente | `pip install tzdata` |
+| Mauvais jour ou décalage d'une heure autour de minuit | base des fuseaux périmée (Maroc en UTC+0 depuis le 20/09/2026) | `pip install -U tzdata` (≥ 2026.3) |
 | Caractères illisibles dans la console Windows | encodage | le programme force l'UTF-8 ; sinon `chcp 65001` |
 
 ## 11. Dépannage
@@ -465,8 +466,8 @@ Un petit VPS (1 vCPU, 512 Mo) suffit largement. Copiez le `.env` sur le serveur 
 
 GitHub exécute le workflow `.github/workflows/daily.yml` chaque jour, sur ses propres machines :
 
-- **06:00 UTC** (07:00 au Maroc) : cycle complet `python -m meteo_assistant.main run` ;
-- **09:00 UTC** : rattrapage. Si le message du jour est déjà `sent`, il ne se passe rien ; s'il est `failed`, l'envoi est retenté ;
+- **07:00 UTC** (07:00 au Maroc, en UTC+0 depuis le 20 septembre 2026) : cycle complet `python -m meteo_assistant.main run` ;
+- **10:00 UTC** : rattrapage. Si le message du jour est déjà `sent`, il ne se passe rien ; s'il est `failed`, l'envoi est retenté ;
 - après chaque exécution, `meteo_history.db` est **commité dans le dépôt**. L'historique (anti-doublons sur 365 jours,
   un seul envoi par jour, rotation des catégories) est ainsi conservé d'un jour à l'autre ;
 - le journal `logs/assistant.log` est disponible pendant 30 jours dans l'onglet **Actions → exécution → Artifacts**.
