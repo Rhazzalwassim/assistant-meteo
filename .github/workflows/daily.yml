@@ -11,6 +11,11 @@ on:
     - cron: "0 6 * * *"
     - cron: "0 9 * * *"
   workflow_dispatch: # bouton « Run workflow » pour tester à la main
+    inputs:
+      dry_run:
+        description: "Dry-run : génère le message sans l'envoyer ni l'enregistrer"
+        type: boolean
+        default: true
 
 permissions:
   contents: write # pour commiter l'historique SQLite
@@ -58,7 +63,7 @@ jobs:
       - run: pip install -r requirements.txt
 
       - name: Cycle complet (météo -> catégorie -> Gemini -> anti-doublons -> envoi)
-        run: python -m meteo_assistant.main run
+        run: python -m meteo_assistant.main run ${{ inputs.dry_run && '--dry-run' || '' }}
 
       - name: Sauvegarder l'historique SQLite dans le dépôt
         if: always()
