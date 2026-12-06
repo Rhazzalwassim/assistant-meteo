@@ -64,7 +64,29 @@ jobs:
       - run: pip install -r requirements.txt
 
       - name: Cycle complet (météo -> catégorie -> Gemini -> anti-doublons -> envoi)
-        run: python -m meteo_assistant.main run ${{ inputs.dry_run && '--dry-run' || '' }}
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m meteo_assistant.main run ${{ inputs.dry_run && '--dry-run' || '' }} | tee run_output.txt
+
+      - name: Rapport du jour (visible dans l'onglet Actions)
+        if: always()
+        shell: bash
+        run: |
+          out=$(cat run_output.txt 2>/dev/null || echo "aucune sortie")
+          if   grep -q "Message envoyé" <<<"$out";       then status="✅ Message météo envoyé"
+          elif grep -q "déjà été envoyé" <<<"$out";      then status="✅ Déjà envoyé aujourd'hui (rien à faire)"
+          elif grep -q "DRY-RUN" <<<"$out";              then status="🧪 Dry-run réussi (rien envoyé)"
+          else                                                status="❌ Échec : voir le détail ci-dessous"
+          fi
+          {
+            echo "## $status"
+            echo "_$(TZ=Africa/Casablanca date '+%A %d/%m/%Y %H:%M') (heure du Maroc)_"
+            echo
+            echo '```'
+            grep -v "^ATTENTION WhatsApp" <<<"$out"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Sauvegarder l'historique SQLite dans le dépôt
         if: always()

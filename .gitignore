@@ -5,3 +5,4 @@ __pycache__/
 .venv/
 .pytest_cache/
 *.pyc
+run_output.txt
