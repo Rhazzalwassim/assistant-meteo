@@ -1,0 +1,79 @@
+# Envoi quotidien autonome, hébergé par GitHub (aucun serveur, aucun PC allumé).
+#
+# Heures en UTC : le Maroc est en UTC+1 (UTC+0 pendant le Ramadan).
+#   06:00 UTC = 07:00 à Rabat -> envoi principal
+#   09:00 UTC = 10:00 à Rabat -> rattrapage : ne fait rien si le message du jour est déjà « sent »
+# GitHub peut démarrer une tâche planifiée avec 5 à 30 min de retard.
+name: Message météo quotidien
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+    - cron: "0 9 * * *"
+  workflow_dispatch: # bouton « Run workflow » pour tester à la main
+
+permissions:
+  contents: write # pour commiter l'historique SQLite
+
+concurrency:
+  group: daily-weather
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # --- Secrets (Settings > Secrets and variables > Actions > Secrets) ---
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      WEATHER_API_KEY: ${{ secrets.WEATHER_API_KEY }}
+      INFOBIP_API_KEY: ${{ secrets.INFOBIP_API_KEY }}
+      INFOBIP_BASE_URL: ${{ secrets.INFOBIP_BASE_URL }}
+      INFOBIP_WHATSAPP_SENDER: ${{ secrets.INFOBIP_WHATSAPP_SENDER }}
+      WHATSAPP_TO: ${{ secrets.WHATSAPP_TO }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      # --- Réglages non secrets ---
+      CHANNEL: whatsapp
+      GEMINI_MODEL: gemini-3.5-flash-lite
+      INFOBIP_TEMPLATE_NAME: ""
+      INFOBIP_TEMPLATE_LANGUAGE: fr
+      CITY_NAME: Rabat
+      LATITUDE: "34.0209"
+      LONGITUDE: "-6.8416"
+      TIMEZONE: Africa/Casablanca
+      LANGUAGE: fr
+      SIMILARITY_THRESHOLD: "0.55"
+      MAX_ATTEMPTS: "4"
+      REQUIRE_APPROVAL: "false"
+      DB_PATH: meteo_history.db
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Cycle complet (météo -> catégorie -> Gemini -> anti-doublons -> envoi)
+        run: python -m meteo_assistant.main run
+
+      - name: Sauvegarder l'historique SQLite dans le dépôt
+        if: always()
+        run: |
+          git config user.name "meteo-bot"
+          git config user.email "meteo-bot@users.noreply.github.com"
+          git add -f meteo_history.db
+          git diff --cached --quiet || git commit -m "Historique météo $(date -u +%F)"
+          git pull --rebase --autostash
+          git push
+
+      - name: Journal de l'exécution
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: assistant-log-${{ github.run_id }}
+          path: logs/assistant.log
+          retention-days: 30
