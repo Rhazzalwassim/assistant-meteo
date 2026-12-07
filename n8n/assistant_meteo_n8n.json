@@ -1,0 +1,538 @@
+{
+  "name": "Assistant météo quotidien (Gemini + WhatsApp)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "7 10 * * *"
+            }
+          ]
+        }
+      },
+      "id": "c7ae98f3-1b54-5982-aafc-ab459edec73e",
+      "name": "Chaque jour à 10:07",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Nœud « Configuration et garde-fou ». Réglages non secrets + règle « jamais deux envois le même jour ».\n// Les clés ne sont PAS ici : elles sont dans les Credentials n8n.\nconst cfg = {\n  city: 'Rabat',\n  lat: 34.0209,\n  lon: -6.8416,\n  timezone: 'Africa/Casablanca',\n  language: 'fr',\n  model: 'gemini-3.5-flash-lite',\n  infobipBaseUrl: 'https://api.infobip.com',\n  whatsappSender: '447860088970',   // expéditeur Infobip (chiffres, sans +)\n  whatsappTo: '212600000000',       // À REMPLACER : votre numéro (indicatif pays, sans + ni 0)\n  similarityThreshold: 0.55,\n  maxAttempts: 4,\n};\n\n// « Aujourd'hui » dans le fuseau du lieu (le Maroc est en UTC+0 depuis le 20/09/2026)\nconst today = new Date().toLocaleDateString('en-CA', { timeZone: cfg.timezone }); // AAAA-MM-JJ\n\n// Historique persistant (équivalent de la table SQLite). Conservé entre les exécutions de production (workflow actif).\nconst store = $getWorkflowStaticData('global');\nstore.history = store.history || [];\n\nconst already = store.history.find(h => h.date === today && h.status === 'sent');\nif (already) {\n  // Déjà envoyé aujourd'hui : on arrête le workflow ici (aucun item en sortie).\n  return [];\n}\nreturn [{ json: { cfg, today } }];\n"
+      },
+      "id": "6abb72f4-0538-5e32-8169-c2e9f80d557b",
+      "name": "Configuration et garde-fou",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.openweathermap.org/data/2.5/forecast",
+        "options": {
+          "timeout": 20000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "lat",
+              "value": "={{ $json.cfg.lat }}"
+            },
+            {
+              "name": "lon",
+              "value": "={{ $json.cfg.lon }}"
+            },
+            {
+              "name": "units",
+              "value": "metric"
+            },
+            {
+              "name": "lang",
+              "value": "fr"
+            }
+          ]
+        }
+      },
+      "id": "f36d8280-03ae-5cfe-8abe-2f60d563f7eb",
+      "name": "OpenWeatherMap (prévisions)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        300
+      ],
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "REMPLACER",
+          "name": "OpenWeatherMap appid"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.open-meteo.com/v1/forecast",
+        "options": {
+          "timeout": 20000
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "latitude",
+              "value": "={{ $('Configuration et garde-fou').first().json.cfg.lat }}"
+            },
+            {
+              "name": "longitude",
+              "value": "={{ $('Configuration et garde-fou').first().json.cfg.lon }}"
+            },
+            {
+              "name": "current",
+              "value": "temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code"
+            },
+            {
+              "name": "daily",
+              "value": "temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,uv_index_max,wind_speed_10m_max,weather_code"
+            },
+            {
+              "name": "forecast_days",
+              "value": "1"
+            },
+            {
+              "name": "timezone",
+              "value": "={{ $('Configuration et garde-fou').first().json.cfg.timezone }}"
+            }
+          ]
+        }
+      },
+      "id": "2be006a1-ca56-51be-885c-36fdfd971658",
+      "name": "Open-Meteo (UV et secours)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Nœud « Normaliser la météo et choisir la catégorie ». 100 % déterministe, aucune IA.\nconst { cfg, today } = $('Configuration et garde-fou').first().json;\nconst owm = $('OpenWeatherMap (prévisions)').first().json;\nconst om = $('Open-Meteo (UV et secours)').first().json;\n\nconst WMO = { 0: 'ciel dégagé', 1: 'principalement dégagé', 2: 'partiellement nuageux', 3: 'couvert', 45: 'brouillard',\n  48: 'brouillard givrant', 51: 'bruine légère', 53: 'bruine modérée', 55: 'bruine dense', 61: 'pluie faible',\n  63: 'pluie modérée', 65: 'pluie forte', 71: 'neige faible', 73: 'neige modérée', 75: 'neige forte', 80: 'averses faibles',\n  81: 'averses modérées', 82: 'averses violentes', 95: 'orage', 96: 'orage avec grêle faible', 99: 'orage avec grêle forte' };\nconst r1 = x => Math.round(x * 10) / 10;\nconst localDate = ts => new Date(ts * 1000).toLocaleDateString('en-CA', { timeZone: cfg.timezone });\n\nlet weather;\nconst daily = (om && om.daily) || {};\nconst uv = daily.uv_index_max && daily.uv_index_max[0] != null ? r1(daily.uv_index_max[0]) : null;\n\nif (owm && Array.isArray(owm.list) && owm.list.length) {\n  // Source principale : OpenWeatherMap, agrégation des créneaux de 3 h du jour local\n  let slots = owm.list.filter(s => localDate(s.dt) === today);\n  if (!slots.length) slots = owm.list.slice(0, 8);\n  const temps = slots.map(s => s.main.temp);\n  const mins = slots.map(s => s.main.temp_min ?? s.main.temp);\n  const maxs = slots.map(s => s.main.temp_max ?? s.main.temp);\n  weather = {\n    date: today, city: cfg.city, source: 'openweathermap',\n    temp_current: r1(temps[0]),\n    temp_min: r1(Math.min(...mins, ...temps)),\n    temp_max: r1(Math.max(...maxs, ...temps)),\n    humidity: Math.round(slots.reduce((a, s) => a + (s.main.humidity || 0), 0) / slots.length),\n    wind_kmh: r1(Math.max(...slots.map(s => (s.wind?.speed || 0) * 3.6))),\n    rain_mm: r1(slots.reduce((a, s) => a + ((s.rain && s.rain['3h']) || 0), 0)),\n    rain_prob: Math.round(Math.max(...slots.map(s => s.pop || 0)) * 100),\n    uv_max: uv,\n    description: (slots[0].weather && slots[0].weather[0] && slots[0].weather[0].description) || 'conditions inconnues',\n  };\n} else if (daily.time) {\n  // Secours : Open-Meteo\n  const cur = om.current || {};\n  const d = k => (daily[k] && daily[k][0] != null ? daily[k][0] : null);\n  const code = d('weather_code') ?? cur.weather_code;\n  weather = {\n    date: today, city: cfg.city, source: 'open-meteo',\n    temp_current: r1(cur.temperature_2m ?? d('temperature_2m_max') ?? 0),\n    temp_min: r1(d('temperature_2m_min') ?? 0), temp_max: r1(d('temperature_2m_max') ?? 0),\n    humidity: Math.round(cur.relative_humidity_2m ?? 0),\n    wind_kmh: r1(d('wind_speed_10m_max') ?? cur.wind_speed_10m ?? 0),\n    rain_mm: r1(d('precipitation_sum') ?? 0), rain_prob: Math.round(d('precipitation_probability_max') ?? 0),\n    uv_max: uv, description: WMO[code] || `code météo ${code}`,\n  };\n} else {\n  throw new Error('Aucune source météo disponible (OpenWeatherMap et Open-Meteo en échec)');\n}\n\n// ---- Choix déterministe de la catégorie ----\nconst CATS = ['santé et bien-être', 'vêtements', 'activités extérieures', 'transport et déplacements',\n  'hydratation', 'protection contre la pluie', 'protection solaire/UV', 'vie quotidienne'];\nconst valid = ['santé et bien-être', 'vêtements', 'activités extérieures', 'transport et déplacements', 'hydratation', 'vie quotidienne'];\nif (weather.rain_prob >= 40 || weather.rain_mm >= 1) valid.push('protection contre la pluie');\nif (weather.uv_max != null && weather.uv_max >= 5) valid.push('protection solaire/UV');\n\nconst store = $getWorkflowStaticData('global');\nconst history = store.history || [];\nconst dayMs = 86400000;\nconst t = Date.parse(today + 'T00:00:00Z');\nconst iso = ms => new Date(ms).toISOString().slice(0, 10);\nconst yesterday = iso(t - dayMs), start30 = iso(t - 30 * dayMs);\nconst yCat = (history.find(h => h.date === yesterday) || {}).category;\nlet candidates = CATS.filter(c => valid.includes(c) && c !== yCat);\nif (!candidates.length) candidates = ['vie quotidienne'];\n\nlet category, reason;\nif (weather.temp_max >= 28 && candidates.includes('hydratation')) {\n  category = 'hydratation'; reason = `temp max ${weather.temp_max} °C >= 28 °C (prioritaire)`;\n} else {\n  const recent = history.filter(h => h.date >= start30 && h.date < today);\n  const count = c => recent.filter(h => h.category === c).length;\n  const last = c => recent.filter(h => h.category === c).map(h => h.date).sort().pop() || '';\n  candidates.sort((a, b) => count(a) - count(b) || (last(a) < last(b) ? -1 : last(a) > last(b) ? 1 : 0) || CATS.indexOf(a) - CATS.indexOf(b));\n  category = candidates[0]; reason = `moins utilisée sur 30 j (${count(category)} fois), veille=${yCat || 'aucune'}`;\n}\n\nreturn [{ json: { cfg, today, weather, category, reason, attempt: 1, tooClose: null, retried429: false, rejected: [] } }];\n"
+      },
+      "id": "080823bc-f510-5459-ac33-f5d18dea7c92",
+      "name": "Normaliser météo et catégorie",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Nœud « Préparer la requête Gemini ». Prompt identique à la version Python. Pas de temperature/top_p/top_k.\nconst s = $input.first().json;\nconst { cfg, weather, category } = s;\nconst ANGLES = ['astuce pratique', 'fait surprenant', 'question au lecteur', 'mini-défi du jour', 'conseil pour le soir',\n  'idée pour le trajet', 'geste malin et économique', 'conseil express en une minute'];\nconst JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];\nconst d = new Date(weather.date + 'T12:00:00Z');\nconst dayIndex = Math.floor(d.getTime() / 86400000);\nconst angle = ANGLES[(dayIndex + s.attempt - 1) % ANGLES.length];\n\nconst store = $getWorkflowStaticData('global');\nconst recent = (store.history || []).filter(h => h.date < weather.date).sort((a, b) => (a.date < b.date ? 1 : -1))\n  .slice(0, 20).map(h => `- ${h.advice}`).join('\\n') || \"- (aucun pour l'instant)\";\n\nconst system = `Tu es un assistant météo amical qui envoie chaque matin un court message à un particulier.\nRègles impératives :\n- Écris dans la langue suivante : ${cfg.language}.\n- Le message complet (weather_summary + advice) fait de 3 à 5 lignes au maximum.\n- Utilise au maximum 1 emoji dans tout le message.\n- weather_summary : 1 ou 2 phrases qui résument la météo du jour à partir des données fournies, sans inventer de chiffres.\n- advice : 1 ou 2 phrases, un seul conseil concret, original et utile, strictement dans la catégorie imposée et adapté à la météo du jour.\n- Le conseil ne doit ni reprendre ni paraphraser un conseil de la liste « à ne pas répéter ».\n- category : recopie exactement la catégorie imposée.\n- Réponds uniquement avec un objet JSON {\"weather_summary\": string, \"advice\": string, \"category\": string}.`;\n\nlet user = `Ville : ${cfg.city}\nDate : ${JOURS[d.getUTCDay()]} ${weather.date}\nDonnées météo du jour :\n- description : ${weather.description}\n- température actuelle : ${weather.temp_current} °C (min ${weather.temp_min} °C, max ${weather.temp_max} °C)\n- humidité : ${weather.humidity} %\n- vent max : ${weather.wind_kmh} km/h\n- pluie prévue : ${weather.rain_mm} mm (probabilité max ${weather.rain_prob} %)\n- indice UV max : ${weather.uv_max ?? 'inconnu'}\n\nCatégorie imposée pour le conseil : ${category}\nAngle à adopter pour le conseil : ${angle}\n\nConseils récents à NE PAS répéter (ni reformuler) :\n${recent}`;\nif (s.tooClose) {\n  user += `\n\nATTENTION : ta proposition précédente était trop proche de ce conseil déjà envoyé :\n« ${s.tooClose} »\nPropose une idée réellement différente (autre action, autre moment de la journée, autre objet), avec l'angle « ${angle} ».`;\n}\n\nconst geminiBody = {\n  systemInstruction: { parts: [{ text: system }] },\n  contents: [{ role: 'user', parts: [{ text: user }] }],\n  generationConfig: {\n    responseMimeType: 'application/json',\n    responseSchema: {\n      type: 'OBJECT',\n      properties: { weather_summary: { type: 'STRING' }, advice: { type: 'STRING' }, category: { type: 'STRING' } },\n      required: ['weather_summary', 'advice', 'category'],\n      propertyOrdering: ['weather_summary', 'advice', 'category'],\n    },\n  },\n};\nreturn [{ json: { ...s, angle, geminiBody } }];\n"
+      },
+      "id": "6cbed1dc-fb20-562d-b093-1b6fc5e478fb",
+      "name": "Préparer la requête Gemini",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $json.cfg.model }}:generateContent",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.geminiBody) }}"
+      },
+      "id": "e0ba2af3-3d5d-58fb-ab33-e08632463b56",
+      "name": "Gemini generateContent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REMPLACER",
+          "name": "Gemini API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Nœud « Valider le JSON et contrôler les doublons ». Décide : send | retry | fallback.\nconst s = $('Préparer la requête Gemini').first().json;\nconst res = $input.first().json; // réponse complète du nœud HTTP : { statusCode, body }\nconst store = $getWorkflowStaticData('global');\n\n// ---- Similarité (identique à similarity.py) : 0.5 x cosinus(trigrammes) + 0.5 x Jaccard(mots) ----\nconst STOP = new Set(('a au aux avec ce ces cet cette dans de des du elle en et eux il ils je la le les leur leurs lui ma mais me meme ' +\n  'mes moi mon ne nos notre nous on ou par pas pour qu que qui sa se ses son sur ta te tes toi ton tu un une vos ' +\n  'votre vous c d j l m n s t y ete etre avoir fait faire est sont as ai avez ont sera plus moins tres bien ' +\n  'aujourd hui aujourdhui ca cela si tout tous toute toutes comme donc alors aussi peu deja encore chaque quand ' +\n  'the and of to in is it for on with your you').split(/\\s+/));\nconst normalize = txt => txt.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')\n  .replace(/[^a-z0-9]+/g, ' ').split(' ').filter(w => w.length > 1 && !STOP.has(w)).join(' ');\nconst tri = txt => { const p = `  ${txt}  `, m = new Map(); for (let i = 0; i < p.length - 2; i++) { const g = p.slice(i, i + 3); m.set(g, (m.get(g) || 0) + 1); } return m; };\nconst cosine = (a, b) => { const ta = tri(a), tb = tri(b); let dot = 0; for (const [k, v] of ta) if (tb.has(k)) dot += v * tb.get(k);\n  const n = m => Math.sqrt([...m.values()].reduce((x, v) => x + v * v, 0)); return dot / (n(ta) * n(tb) || 1); };\nconst jaccard = (a, b) => { const A = new Set(a.split(' ')), B = new Set(b.split(' ')); const inter = [...A].filter(x => B.has(x)).length;\n  return inter / (new Set([...A, ...B]).size || 1); };\nconst similarity = (a, b) => { const na = normalize(a), nb = normalize(b); if (!na || !nb) return 0; if (na === nb) return 1;\n  return Math.round((0.5 * cosine(na, nb) + 0.5 * jaccard(na, nb)) * 10000) / 10000; };\n\nconst next = (decision, extra = {}) => [{ json: { ...s, ...extra, decision } }];\nconst retryOrFallback = (why, extra = {}) =>\n  s.attempt < s.cfg.maxAttempts\n    ? next('retry', { ...extra, attempt: s.attempt + 1, rejected: [...s.rejected, { attempt: s.attempt, reason: why }] })\n    : next('fallback', { ...extra, fallbackReason: `${s.cfg.maxAttempts} essais sans résultat valide`, rejected: [...s.rejected, { attempt: s.attempt, reason: why }] });\n\n// ---- Erreurs HTTP Gemini ----\nconst code = res.statusCode;\nif (code === 429 && !s.retried429) return next('retry', { retried429: true });            // attendre puis 1 nouvel essai\nif (code !== 200) return next('fallback', { fallbackReason: `Gemini HTTP ${code}` });     // 429 répété, 5xx, 400/403/404\n\n// ---- Réponse bloquée ou vide ----\nconst body = typeof res.body === 'string' ? JSON.parse(res.body) : res.body;\nconst cand = (body && body.candidates) || [];\nconst text = cand.length && cand[0].content && cand[0].content.parts ? cand[0].content.parts.map(p => p.text || '').join('') : '';\nif (!text.trim()) return next('fallback', { fallbackReason: 'réponse bloquée ou vide (filtres de sécurité)' });\n\n// ---- Validation du JSON ----\nlet out;\ntry { out = JSON.parse(text); } catch (e) { return retryOrFallback('json_invalide'); }\nfor (const k of ['weather_summary', 'advice', 'category']) {\n  if (typeof out[k] !== 'string' || !out[k].trim()) return retryOrFallback(`champ manquant : ${k}`);\n}\nconst summary = out.weather_summary.trim(), advice = out.advice.trim();\n// 1 emoji maximum dans le message\nlet n = 0;\nconst message = `${summary}\\n${advice}`.replace(/\\p{Extended_Pictographic}️?/gu, m => (++n <= 1 ? m : '')).replace(/[ \\t]{2,}/g, ' ').trim();\nif (advice.length < 15 || message.split('\\n').filter(l => l.trim()).length > 5 || message.length > 700) return retryOrFallback('format');\n\n// ---- Anti-doublons sur 365 jours ----\nconst t = Date.parse(s.today + 'T00:00:00Z');\nconst start = new Date(t - 365 * 86400000).toISOString().slice(0, 10);\nconst previous = (store.history || []).filter(h => h.date >= start && h.date < s.today).map(h => h.advice);\nlet best = 0, closest = null;\nfor (const p of previous) { const sc = similarity(advice, p); if (sc > best) { best = sc; closest = p; } }\nif (best > s.cfg.similarityThreshold) return retryOrFallback('doublon', { tooClose: closest, lastScore: best });\n\nreturn next('send', { text: message, advice, source: 'ai', similarityMax: best });\n"
+      },
+      "id": "2b917676-db6e-58f2-8768-83c5dec6b3ed",
+      "name": "Valider le JSON et les doublons",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-send",
+              "leftValue": "={{ $json.decision }}",
+              "rightValue": "send",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f975ded7-9509-5321-8c26-40b0e37e9904",
+      "name": "Envoyer ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-retry",
+              "leftValue": "={{ $json.decision }}",
+              "rightValue": "retry",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b285a64a-4b82-5e54-979e-70815197e30b",
+      "name": "Régénérer ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 5,
+        "unit": "seconds"
+      },
+      "id": "d089d314-de30-5bb0-a3d1-41461fd5c7fb",
+      "name": "Attendre 5 s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2200,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Nœud « Fallback (modèles de texte) ». Message sans IA, avec les vraies données météo.\nconst s = $input.first().json;\nconst w = s.weather;\nconst v = {\n  tmin: w.temp_min, tmax: w.temp_max, humidity: w.humidity, wind: w.wind_kmh, rain_mm: w.rain_mm, rain_prob: w.rain_prob,\n  uv: w.uv_max ?? 'élevé', description: w.description, laundry: w.humidity >= 75 ? \"à l'intérieur\" : 'dehors',\n};\nconst T = {\n  'santé et bien-être': [`Avec ${v.tmin} à ${v.tmax} °C, offrez-vous 5 minutes d'étirements au réveil pour bien démarrer.`,\n    `Humidité à ${v.humidity} % : aérez votre chambre 10 minutes ce matin pour un air plus sain.`,\n    `Profitez des ${v.tmax} °C de l'après-midi pour une courte marche digestive après le déjeuner.`,\n    'Ce soir, coupez les écrans 30 minutes avant de dormir : votre sommeil vous dira merci.'],\n  'vêtements': [`Entre ${v.tmin} et ${v.tmax} °C, misez sur plusieurs couches faciles à retirer dans la journée.`,\n    `Vent jusqu'à ${v.wind} km/h : une veste coupe-vent légère fera toute la différence.`,\n    `Matinée à ${v.tmin} °C : un foulard léger dans le sac évitera le coup de froid du matin.`,\n    `Avec ${v.tmax} °C au plus chaud, privilégiez des matières respirantes comme le coton ou le lin.`],\n  'activités extérieures': [`Avec ${v.description} et ${v.tmax} °C, c'est le moment idéal pour une balade en fin de journée.`,\n    `Vent à ${v.wind} km/h : choisissez un parcours abrité pour votre sortie sportive.`,\n    `Programmez votre activité extérieure en milieu de journée, quand il fera ${v.tmax} °C.`,\n    `Pourquoi ne pas déjeuner dehors aujourd'hui ? ${v.description}, jusqu'à ${v.tmax} °C.`],\n  'transport et déplacements': [`Prévoyez 10 minutes de marge pour vos trajets : ${v.description} et vent à ${v.wind} km/h.`,\n    `Avec ${v.tmin} °C ce matin, laissez le pare-brise désembuer avant de partir.`,\n    `Et si vous faisiez un trajet à pied ou à vélo aujourd'hui ? Jusqu'à ${v.tmax} °C annoncés.`,\n    `Vérifiez la pression de vos pneus : les écarts de température (${v.tmin}-${v.tmax} °C) la font varier.`],\n  'hydratation': [`Jusqu'à ${v.tmax} °C aujourd'hui : gardez une gourde à portée de main et buvez par petites gorgées.`,\n    'Ajoutez quelques rondelles de citron ou de menthe à votre eau pour boire plus facilement.',\n    `Mangez des fruits riches en eau (pastèque, orange, concombre) avec ${v.tmax} °C annoncés.`,\n    \"Fixez-vous un rappel toutes les deux heures pour boire un verre d'eau aujourd'hui.\"],\n  'protection contre la pluie': [`Pluie probable à ${v.rain_prob} % : glissez un parapluie compact dans votre sac.`,\n    `${v.rain_mm} mm attendus : privilégiez des chaussures imperméables aujourd'hui.`,\n    'Protégez votre téléphone et vos papiers dans une pochette étanche, la pluie est annoncée.',\n    `Avec ${v.rain_prob} % de risque d'averse, prévoyez un plan B à l'abri pour vos activités.`],\n  'protection solaire/UV': [`Indice UV de ${v.uv} : appliquez une crème solaire avant de sortir, même en ville.`,\n    `UV à ${v.uv} : lunettes de soleil et casquette sont vos alliées entre 12 h et 16 h.`,\n    `Cherchez l'ombre aux heures les plus chaudes, l'indice UV monte jusqu'à ${v.uv}.`,\n    `Renouvelez la crème solaire toutes les 2 heures si vous restez dehors (UV ${v.uv}).`],\n  'vie quotidienne': [`Avec ${v.humidity} % d'humidité, c'est un bon jour pour étendre le linge ${v.laundry}.`,\n    \"Profitez de la lumière du jour pour ouvrir grand les rideaux et économiser l'électricité.\",\n    'Préparez dès ce soir vos affaires de demain pour une matinée plus sereine.',\n    \"Arrosez vos plantes tôt le matin ou en soirée pour limiter l'évaporation.\"],\n};\n// Choix déterministe : le modèle le moins utilisé récemment (rotation selon le jour)\nconst list = T[s.category] || T['vie quotidienne'];\nconst store = $getWorkflowStaticData('global');\nconst used = new Set((store.history || []).map(h => h.advice));\nconst day = Math.floor(Date.parse(s.today + 'T00:00:00Z') / 86400000);\nconst advice = list.map((_, i) => list[(i + day) % list.length]).find(a => !used.has(a)) || list[day % list.length];\nconst emoji = /pluie|averse|bruine/.test(w.description) ? '☔' : /orage/.test(w.description) ? '⛈️' : /nuag|couvert/.test(w.description) ? '⛅' : '☀️';\nconst uvTxt = w.uv_max != null ? `, UV ${w.uv_max}` : '';\nconst summary = `${emoji} Bonjour ! À ${s.cfg.city} aujourd'hui : ${w.description}, de ${w.temp_min} à ${w.temp_max} °C, ` +\n  `vent ${w.wind_kmh} km/h, pluie ${w.rain_prob} % (${w.rain_mm} mm)${uvTxt}.`;\nreturn [{ json: { ...s, text: `${summary}\\nConseil du jour : ${advice}`, advice, source: 'fallback', angle: null } }];\n"
+      },
+      "id": "c57a9849-6a05-5633-96f6-361f0757c1d1",
+      "name": "Fallback (modèles de texte)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Nœud « Message final ». Point de jonction des chemins IA et fallback. Enregistre le message en « pending ».\nconst s = $input.first().json;\nconst store = $getWorkflowStaticData('global');\nstore.history = (store.history || []).filter(h => h.date !== s.today);\nstore.history.push({\n  date: s.today, city: s.cfg.city, category: s.category, weather: s.weather, text: s.text, advice: s.advice,\n  source: s.source, attempts: s.attempt, similarity: s.similarityMax ?? null, status: 'pending', created_at: new Date().toISOString(),\n});\nconst infobipBody = { from: s.cfg.whatsappSender, to: s.cfg.whatsappTo, content: { text: s.text } };\nreturn [{ json: { ...s, infobipBody } }];\n"
+      },
+      "id": "b7b44534-9608-55a3-bb41-da8f817afbe1",
+      "name": "Message final",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.cfg.infobipBaseUrl }}/whatsapp/1/message/text",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.infobipBody) }}"
+      },
+      "id": "3cd77f98-7097-5cfa-9cfb-2bcdf08c9fdf",
+      "name": "Infobip WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REMPLACER",
+          "name": "Infobip App key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Nœud « Enregistrer le statut d'envoi ». Succès = HTTP 200 et status.groupName différent de REJECTED.\nconst s = $('Message final').first().json;\nconst res = $input.first().json; // { statusCode, body }\nconst body = typeof res.body === 'string' ? JSON.parse(res.body || '{}') : (res.body || {});\nconst msg = (body.messages && body.messages[0]) || body;\nconst group = (msg.status && msg.status.groupName) || '';\nconst ok = res.statusCode === 200 && group !== 'REJECTED';\n\nconst store = $getWorkflowStaticData('global');\nconst rec = (store.history || []).find(h => h.date === s.today);\nif (rec) {\n  rec.status = ok ? 'sent' : 'failed';\n  rec.provider_message_id = msg.messageId || null;\n  rec.sent_at = ok ? new Date().toISOString() : null;\n}\n// On ne garde que 400 jours d'historique (365 j nécessaires pour l'anti-doublons)\nconst cutoff = new Date(Date.now() - 400 * 86400000).toISOString().slice(0, 10);\nstore.history = (store.history || []).filter(h => h.date >= cutoff);\n\nconst report = {\n  statut: ok ? 'sent' : 'failed', date: s.today, ville: s.cfg.city, categorie: s.category, angle: s.angle, source: s.source,\n  essais: s.attempt, similarite_max: s.similarityMax ?? null, rejets: s.rejected, messageId: msg.messageId || null,\n  infobip: group || `HTTP ${res.statusCode}`, message: s.text,\n};\nif (!ok) throw new Error(`Envoi WhatsApp échoué : ${JSON.stringify(report)}`); // exécution en erreur -> visible dans n8n\nreturn [{ json: report }];\n"
+      },
+      "id": "3450990f-dddb-5bc4-809f-cd80a8c63417",
+      "name": "Enregistrer le statut d'envoi",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Chaque jour à 10:07": {
+      "main": [
+        [
+          {
+            "node": "Configuration et garde-fou",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configuration et garde-fou": {
+      "main": [
+        [
+          {
+            "node": "OpenWeatherMap (prévisions)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenWeatherMap (prévisions)": {
+      "main": [
+        [
+          {
+            "node": "Open-Meteo (UV et secours)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open-Meteo (UV et secours)": {
+      "main": [
+        [
+          {
+            "node": "Normaliser météo et catégorie",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normaliser météo et catégorie": {
+      "main": [
+        [
+          {
+            "node": "Préparer la requête Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Préparer la requête Gemini": {
+      "main": [
+        [
+          {
+            "node": "Gemini generateContent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini generateContent": {
+      "main": [
+        [
+          {
+            "node": "Valider le JSON et les doublons",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valider le JSON et les doublons": {
+      "main": [
+        [
+          {
+            "node": "Envoyer ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Envoyer ?": {
+      "main": [
+        [
+          {
+            "node": "Message final",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Régénérer ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Régénérer ?": {
+      "main": [
+        [
+          {
+            "node": "Attendre 5 s",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fallback (modèles de texte)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attendre 5 s": {
+      "main": [
+        [
+          {
+            "node": "Préparer la requête Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fallback (modèles de texte)": {
+      "main": [
+        [
+          {
+            "node": "Message final",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message final": {
+      "main": [
+        [
+          {
+            "node": "Infobip WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Infobip WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Enregistrer le statut d'envoi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Casablanca",
+    "saveManualExecutions": true
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "pinData": {},
+  "tags": []
+}
