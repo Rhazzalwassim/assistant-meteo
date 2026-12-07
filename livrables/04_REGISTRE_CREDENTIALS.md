@@ -14,6 +14,7 @@
 | 4 | Infobip | `INFOBIP_BASE_URL` | URL de base | `https://<sous-domaine>.api.infobip.com` ou `https://api.infobip.com` | page d'accueil du portail Infobip | oui si WhatsApp |
 | 5 | Telegram | `TELEGRAM_BOT_TOKEN` | jeton de bot (`123456:ABC…`) | droit d'écrire aux utilisateurs qui ont démarré le bot | @BotFather → `/newbot` | oui si `CHANNEL=telegram` |
 | 6 | GitHub | (connexion `gh`) | jeton OAuth de GitHub CLI | portées `repo` + **`workflow`** (pousser `.github/workflows`) | `gh auth login --web --scopes workflow` | pour héberger sur GitHub |
+| 7 | GitHub | (jeton dans cron-job.org) | *fine-grained personal access token* (en-tête `Authorization: Bearer`) | **un seul dépôt**, permission **Actions : Read and write** (déclencher `workflow_dispatch`) | <https://github.com/settings/personal-access-tokens/new> ; stocké uniquement dans cron-job.org | recommandé (envoi à l'heure exacte) |
 
 Open-Meteo ne demande **aucun** identifiant.
 

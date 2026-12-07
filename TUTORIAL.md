@@ -495,5 +495,28 @@ Un second workflow, `tests.yml`, lance `pytest -v` à chaque push.
 6. **Arrêtez tout planificateur local** (`schedule`, tâche Windows) : il utiliserait une autre base de données et
    enverrait un second message le même jour.
 
+**Déclencheur précis à 10:00 avec cron-job.org (recommandé).** Le planificateur intégré de GitHub n'est pas fiable :
+le 7/12/2026, les exécutions de 07:00 et de 10:07 n'ont jamais démarré. Un service de cron externe et gratuit appelle
+donc l'API GitHub à l'heure exacte. Les crons de `daily.yml` restent en place comme secours, sans risque de doublon.
+
+1. **Jeton GitHub** : <https://github.com/settings/personal-access-tokens/new> (*Fine-grained token*).
+   Nom `cron-job-meteo`, expiration au choix (1 an max), *Repository access* → **Only select repositories** → votre dépôt,
+   *Permissions → Repository → Actions* : **Read and write** (rien d'autre). Copiez le jeton : il ne s'affiche qu'une fois.
+2. **Compte** sur <https://console.cron-job.org/signup>, puis **Create cronjob** :
+   - *URL* : `https://api.github.com/repos/<utilisateur>/<depot>/actions/workflows/daily.yml/dispatches`
+   - *Execution schedule* : *Every day at* **10:00**, fuseau **Africa/Casablanca**
+   - *Advanced → Request method* : **POST**
+   - *Advanced → Headers* :
+     `Accept: application/vnd.github+json` · `Authorization: Bearer <votre jeton>` · `X-GitHub-Api-Version: 2022-11-28`
+     · `Content-Type: application/json`
+   - *Advanced → Request body* : `{"ref":"main","inputs":{"dry_run":"false"}}`
+   - *Notifications* : cochez « en cas d'échec ».
+3. **Test** : bouton *Test run*. La réponse attendue est **`204 No Content`**, et une exécution
+   « workflow_dispatch » apparaît dans l'onglet Actions (« Déjà envoyé aujourd'hui » si le message est déjà parti).
+   `401` = jeton invalide ; `403` = permission *Actions* manquante ; `404` = URL ou accès au dépôt incorrect ;
+   `422` = corps JSON ou branche incorrects.
+
+Le jeton est stocké **uniquement** dans cron-job.org, jamais dans le dépôt. Renouvelez-le avant son expiration.
+
 En cas d'échec (exécution rouge), GitHub envoie un e-mail. Limites : l'heure de démarrage peut avoir 5 à 30 min de
 retard, et la règle WhatsApp des 24 h s'applique toujours (voir § 4.3).
