@@ -1,15 +1,17 @@
 # Envoi quotidien autonome, hébergé par GitHub (aucun serveur, aucun PC allumé).
 #
 # Heures en UTC. Depuis le 20 septembre 2026, le Maroc est en UTC+0 toute l'année (tzdata >= 2026c).
-#   07:00 UTC = 07:00 à Rabat -> envoi principal
-#   10:00 UTC = 10:00 à Rabat -> rattrapage : ne fait rien si le message du jour est déjà « sent »
-# GitHub peut démarrer une tâche planifiée avec 5 à 30 min de retard.
+#   Plusieurs déclenchements, à des minutes décalées (pas « :00 », heure la plus chargée chez GitHub) :
+#   GitHub peut retarder OU SAUTER une exécution planifiée. Seule la première qui réussit envoie le message :
+#   les suivantes voient « déjà envoyé aujourd'hui » et ne font rien.
 name: Message météo quotidien
 
 on:
   schedule:
-    - cron: "0 7 * * *"
-    - cron: "0 10 * * *"
+    - cron: "7 7 * * *"   # envoi principal (~07:07)
+    - cron: "37 7 * * *"  # filet de sécurité si GitHub a sauté le précédent
+    - cron: "17 8 * * *"
+    - cron: "47 9 * * *"
   workflow_dispatch: # bouton « Run workflow » pour tester à la main
     inputs:
       dry_run:
