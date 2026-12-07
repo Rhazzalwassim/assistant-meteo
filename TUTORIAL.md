@@ -466,7 +466,7 @@ Un petit VPS (1 vCPU, 512 Mo) suffit largement. Copiez le `.env` sur le serveur 
 
 GitHub exécute le workflow `.github/workflows/daily.yml` chaque jour, sur ses propres machines :
 
-- **07:07, 07:37, 08:17 et 09:47 UTC** (même heure au Maroc, en UTC+0 depuis le 20 septembre 2026) : cycle complet
+- **10:07, 10:37, 11:17 et 12:47 UTC** (même heure au Maroc, en UTC+0 depuis le 20 septembre 2026) : cycle complet
   `python -m meteo_assistant.main run`. GitHub peut **retarder ou sauter** une exécution planifiée, surtout à l'heure
   pile : plusieurs déclenchements à des minutes décalées servent de filet de sécurité. Seul le premier qui réussit
   envoie le message ; les suivants constatent « déjà envoyé » et ne font rien (et retentent l'envoi s'il est `failed`) ;

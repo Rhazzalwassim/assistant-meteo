@@ -8,10 +8,10 @@ name: Message météo quotidien
 
 on:
   schedule:
-    - cron: "7 7 * * *"   # envoi principal (~07:07)
-    - cron: "37 7 * * *"  # filet de sécurité si GitHub a sauté le précédent
-    - cron: "17 8 * * *"
-    - cron: "47 9 * * *"
+    - cron: "7 10 * * *"   # envoi principal (~10:07 au Maroc)
+    - cron: "37 10 * * *"  # filet de sécurité si GitHub a sauté le précédent
+    - cron: "17 11 * * *"
+    - cron: "47 12 * * *"
   workflow_dispatch: # bouton « Run workflow » pour tester à la main
     inputs:
       dry_run:
