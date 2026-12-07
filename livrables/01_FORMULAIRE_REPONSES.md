@@ -86,6 +86,8 @@ Chaque module a été testé avant de passer au suivant. Tutoriel pas à pas : `
 Message réel reçu sur WhatsApp, envoyé depuis GitHub Actions le 7 décembre 2026 :
 > Météo Rabat : légère pluie, 11,4–16,8 °C, catégorie « vêtements », rédigé par Gemini dès le 1er essai, similarité max 0,10.
 
+Premier envoi **entièrement automatique** (déclenché par cron-job.org, sans aucune action manuelle) : le 7 décembre 2026 à 11:00:04, message reçu à 11:00:18.
+
 Résultats de la simulation sur 365 jours (`python scripts/simulate_year.py`) :
 | Indicateur | Valeur |
 |---|---|
