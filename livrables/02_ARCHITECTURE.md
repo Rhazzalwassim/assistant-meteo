@@ -5,65 +5,61 @@ Chaîne complète : **déclencheur → traitement → IA → intégrations exter
 ## 1. Vue d'ensemble
 
 ```mermaid
-flowchart LR
+flowchart TD
     subgraph D["1 · Déclencheur"]
-        CRON["GitHub Actions<br/>cron 10:07 · 10:37 · 11:17 · 12:47 UTC<br/>(Maroc = UTC+0)"]
-        MAN["Déclenchement manuel<br/>Run workflow / CLI run"]
+        CJ["cron-job.org<br/>chaque jour 10:00 (Africa/Casablanca)<br/>POST API workflow_dispatch"]
+        CRON["Secours : cron GitHub Actions<br/>10:07 · 10:37 · 11:17 · 12:47 UTC"]
     end
 
-    subgraph T["2 · Traitement (Python, déterministe)"]
+    subgraph T["2 · Traitement (Python sur GitHub Actions, déterministe)"]
         GUARD{"Déjà envoyé<br/>aujourd'hui ?"}
         W["weather.py<br/>normalisation météo"]
         C["categories.py<br/>choix de la catégorie"]
-        P["generator.py<br/>construction du prompt"]
-        V["generator.py<br/>validation JSON"]
+        P["generator.py<br/>prompt + angle"]
+        V["validation JSON<br/>format, longueur, emoji"]
         S["similarity.py<br/>anti-doublons 365 j"]
         F["Fallback<br/>modèles de texte"]
     end
 
     subgraph IA["3 · IA"]
-        G["Google Gemini<br/>generateContent<br/>gemini-3.5-flash-lite"]
+        G["Google Gemini<br/>gemini-3.5-flash-lite"]
     end
 
     subgraph EXT["4 · Intégrations externes"]
-        OWM["OpenWeatherMap<br/>/data/2.5/forecast"]
-        OM["Open-Meteo<br/>secours + UV"]
-        IB["Infobip<br/>WhatsApp API"]
-        TG["Telegram Bot API<br/>(canal alternatif)"]
-        DB[("SQLite<br/>meteo_history.db<br/>commité dans le dépôt")]
+        OWM["OpenWeatherMap<br/>(Open-Meteo en secours + UV)"]
+        DB[("SQLite<br/>meteo_history.db")]
+        IB["Infobip<br/>WhatsApp"]
+        TG["Telegram<br/>Bot API"]
+        DC["Discord<br/>bot, message privé"]
     end
 
     subgraph R["5 · Résultat"]
-        WA["📱 Message WhatsApp<br/>météo + conseil"]
-        REP["Rapport GitHub Actions<br/>+ e-mail en cas d'échec<br/>+ logs/assistant.log"]
+        MSG["📱 Message météo + conseil<br/>sur les 3 canaux"]
+        REP["Rapport GitHub Actions<br/>+ e-mail si échec"]
     end
 
-    CRON --> GUARD
-    MAN --> GUARD
+    CJ --> GUARD
+    CRON -.-> GUARD
     GUARD -- oui --> REP
     GUARD -- non --> W
     W <--> OWM
-    W <-. "échec 401/429/5xx" .-> OM
     W --> C
     DB -- "catégories 30 j" --> C
     C --> P
     DB -- "20 derniers conseils" --> P
     P --> G
     G --> V
-    V -- "JSON invalide" --> P
+    V -- "invalide" --> P
     V --> S
     DB -- "conseils 365 j" --> S
-    S -- "doublon (> 0.55)<br/>nouvel angle, max 4 essais" --> P
-    G -. "429 / 5xx / bloqué" .-> F
+    S -- "doublon > 0,55 : nouvel angle (max 4)" --> P
+    G -. "panne 429 / 5xx" .-> F
     S -. "4 essais épuisés" .-> F
     S -- "unique" --> DB
     F --> DB
-    DB -- "message pending" --> IB
-    DB -. "si CHANNEL=telegram" .-> TG
-    IB --> WA
-    TG -.-> WA
-    IB -- "messageId, statut" --> DB
-    DB --> REP
+    DB --> IB & TG & DC
+    IB & TG & DC --> MSG
+    MSG --> REP
 ```
 
 ## 2. Séquence d'une exécution, avec les données échangées
@@ -71,15 +67,17 @@ flowchart LR
 ```mermaid
 sequenceDiagram
     autonumber
+    participant CJ as cron-job.org
     participant GH as GitHub Actions
     participant APP as main.py (orchestration)
     participant DB as SQLite
     participant OWM as OpenWeatherMap
     participant OM as Open-Meteo
     participant GEM as Gemini
-    participant IB as Infobip WhatsApp
+    participant OUT as WhatsApp · Telegram · Discord
 
-    GH->>APP: cron 10:07 UTC → python -m meteo_assistant.main run
+    CJ->>GH: 10:00 · POST /actions/workflows/daily.yml/dispatches<br/>{ref: main, inputs: {dry_run: false}}
+    GH->>APP: python -m meteo_assistant.main run
     APP->>DB: SELECT status WHERE date = aujourd'hui
     DB-->>APP: aucun / sent
     Note over APP: si sent → arrêt (jamais deux envois par jour)
@@ -96,9 +94,9 @@ sequenceDiagram
         Note over APP: validation JSON + score de similarité ≤ 0.55 ?
     end
     APP->>DB: INSERT message (status = pending, source = ai|fallback)
-    APP->>IB: POST /whatsapp/1/message/text (Authorization: App …)<br/>{from, to, content.text}
-    IB-->>APP: 200 {messageId, status.groupName = PENDING}
-    APP->>DB: UPDATE status = sent, provider_message_id
+    APP->>OUT: envoi sur chaque canal (3 essais par canal)
+    OUT-->>APP: identifiants des messages
+    APP->>DB: UPDATE status = sent, canaux réussis<br/>(si un canal échoue : failed, seul ce canal est relancé)
     APP-->>GH: sortie console + logs
     GH->>GH: rapport du jour (Step Summary) + commit meteo_history.db
 ```
@@ -114,7 +112,10 @@ sequenceDiagram
 | `weather.py` → reste du programme | dict Python | `date, city, source, temp_current, temp_min, temp_max, humidity, wind_kmh, rain_mm, rain_prob, uv_max, description` |
 | `generator.py` → Gemini | JSON (REST) | `systemInstruction`, `contents` (météo, catégorie, angle, conseils à éviter), `generationConfig.responseSchema` |
 | Gemini → `generator.py` | JSON imposé | `{"weather_summary": str, "advice": str, "category": str}` |
+| cron-job.org → GitHub | JSON (REST) | `{"ref": "main", "inputs": {"dry_run": "false"}}` (jeton `Authorization: Bearer`) |
 | `sender.py` → Infobip | JSON (REST) | `{"from": expéditeur, "to": destinataire, "content": {"text": message}}` |
+| `sender.py` → Telegram | JSON (REST) | `sendMessage` : `{"chat_id", "text"}` |
+| `sender.py` → Discord | JSON (REST) | ouverture du MP (`recipient_id`), puis `{"content": message}` (`Authorization: Bot`) |
 | Infobip → `sender.py` | JSON | `messageId`, `status.groupName` (PENDING / REJECTED…) |
 | programme ↔ SQLite | lignes SQL | table `messages` : date, catégorie, météo JSON, texte, conseil, similarité, essais, source, statut, `messageId` |
 

@@ -297,7 +297,7 @@ Réponse attendue : `candidates[0].content.parts[0].text` contient par exemple
 
 ```mermaid
 flowchart TD
-    A([Déclenchement : APScheduler 07:00 ou commande run]) --> B{Message du jour<br/>déjà 'sent' ?}
+    A(["Déclenchement : cron-job.org 10:00 → GitHub Actions<br/>ou commande run"]) --> B{Message du jour<br/>déjà 'sent' ?}
     B -- oui --> Z([Ne rien faire])
     B -- non --> C[Météo OpenWeatherMap<br/>3 essais + backoff]
     C -- échec 401/429/5xx/timeout --> C2[Secours Open-Meteo]
