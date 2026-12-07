@@ -37,7 +37,7 @@ python -m venv .venv
 pip install -r requirements.txt
 cp .env.example .env          # UNE SEULE FOIS, puis remplissez vos clés (Windows : copy .env.example .env)
 python scripts/check_keys.py  # vérifie chaque clé sans l'afficher
-pytest -v                     # 83 tests, aucun appel réseau
+pytest -v                     # 85 tests, aucun appel réseau
 python -m meteo_assistant.main run --dry-run
 ```
 
@@ -70,7 +70,7 @@ python -m meteo_assistant.main run --dry-run
 
 ```
 meteo_assistant/   config · weather · categories · generator · similarity · storage · sender · main
-tests/             83 tests pytest, tout simulé
+tests/             85 tests pytest, tout simulé
 scripts/           check_keys · simulate_year · list_gemini_models
 n8n/               assistant_meteo_n8n.json (export) · src/*.js (code des nœuds) · build_workflow.py · test_n8n_nodes.js
 livrables/         formulaire · architecture · environnement · credentials · transférabilité · script vidéo

@@ -154,6 +154,16 @@ def check_telegram(s) -> None:
 
 
 def check_discord(s) -> None:
+    if s.discord_bot_token and s.discord_user_id:
+        try:
+            r = requests.get("https://discord.com/api/v10/users/@me",
+                             headers={"Authorization": f"Bot {s.discord_bot_token}"}, timeout=TIMEOUT)
+            ok = r.status_code == 200
+            detail = (f"bot « {r.json().get('username')} », message privé à {len(s.discord_user_id.split(','))} "
+                      "destinataire(s)") if ok else _err(r) + " -> token du bot invalide"
+            return report("Discord", ok, detail, s)
+        except (requests.RequestException, ValueError) as exc:
+            return report("Discord", False, f"réseau : {exc}", s)
     if not s.discord_webhook_url:
         if "discord" in s.channels:
             report("Discord", False, "DISCORD_WEBHOOK_URL vide alors que CHANNEL contient discord", s)

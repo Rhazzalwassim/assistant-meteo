@@ -101,8 +101,42 @@ def _send_telegram(settings: Settings, text: str) -> SendResult:
                       retryable=retryable)
 
 
-# ---------------------------------------------------------------- Discord (webhook)
+# ---------------------------------------------------------------- Discord
+DISCORD_API = "https://discord.com/api/v10"
+
+
 def _send_discord(settings: Settings, text: str) -> SendResult:
+    """Message privé par le bot si DISCORD_BOT_TOKEN et DISCORD_USER_ID sont renseignés, sinon webhook de salon."""
+    if settings.discord_bot_token and settings.discord_user_id:
+        return _send_discord_dm(settings, text)
+    return _send_discord_webhook(settings, text)
+
+
+def _discord_fail(settings: Settings, resp, what: str) -> SendResult:
+    retryable = resp.status_code == 429 or resp.status_code >= 500
+    return SendResult(False, "discord", error=f"Discord {what} HTTP {resp.status_code} : {settings.mask(resp.text[:300])}",
+                      retryable=retryable)
+
+
+def _send_discord_dm(settings: Settings, text: str) -> SendResult:
+    """Ouvre (ou retrouve) la conversation privée avec chaque destinataire, puis y publie le message.
+    Le bot doit partager un serveur avec le destinataire."""
+    headers = {"Authorization": f"Bot {settings.discord_bot_token}"}
+    ids = []
+    for uid in [u for u in settings.discord_user_id.split(",") if u]:
+        resp = requests.post(f"{DISCORD_API}/users/@me/channels", headers=headers, json={"recipient_id": uid},
+                             timeout=settings.http_timeout)
+        if resp.status_code != 200:
+            return _discord_fail(settings, resp, "ouverture MP")
+        resp = requests.post(f"{DISCORD_API}/channels/{resp.json()['id']}/messages", headers=headers,
+                             json={"content": text}, timeout=settings.http_timeout)
+        if resp.status_code != 200:
+            return _discord_fail(settings, resp, "MP")
+        ids.append(str(resp.json().get("id")))
+    return SendResult(True, "discord", ",".join(ids) or None)
+
+
+def _send_discord_webhook(settings: Settings, text: str) -> SendResult:
     if not settings.discord_webhook_url:
         return SendResult(False, "discord", error="DISCORD_WEBHOOK_URL vide", retryable=False)
     resp = requests.post(settings.discord_webhook_url, params={"wait": "true"}, json={"content": text},

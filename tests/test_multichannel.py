@@ -109,3 +109,31 @@ def test_retry_only_missing_channels(settings, weather):
     assert sender.calls[-1] == ["discord"]
     assert res["status"] == "sent" and a.storage.get_by_date(DAY.isoformat())["channel"] == "whatsapp,telegram,discord"
     assert a.run()["status"] == "already_sent" and len(sender.calls) == 2
+
+
+def test_discord_dm_via_bot(monkeypatch, settings):
+    settings.channel = "discord"
+    settings.discord_webhook_url = WEBHOOK  # ignoré : le bot est prioritaire
+    settings.discord_bot_token, settings.discord_user_id = "BOT.TOKEN.secret", "111"
+    calls = []
+
+    def fake_post(url, headers=None, json=None, timeout=None, params=None):
+        calls.append({"url": url, "headers": headers, "json": json})
+        if url.endswith("/users/@me/channels"):
+            return FakeResponse(200, {"id": "DM-9"})
+        return FakeResponse(200, {"id": "M-5"})
+
+    monkeypatch.setattr(requests, "post", fake_post)
+    res = s.send_message(settings, TEXT)
+    assert calls[0]["json"] == {"recipient_id": "111"}
+    assert calls[0]["headers"]["Authorization"] == "Bot BOT.TOKEN.secret"
+    assert calls[1]["url"].endswith("/channels/DM-9/messages") and calls[1]["json"] == {"content": TEXT}
+    assert res.ok and res.provider_message_id == "M-5"
+
+
+def test_discord_dm_403_no_retry(monkeypatch, settings):
+    settings.channel = "discord"
+    settings.discord_bot_token, settings.discord_user_id = "BOT.TOKEN.secret", "111"
+    calls = fake_post_by_host(monkeypatch, {"discord.com": FakeResponse(403, {"message": "Cannot send messages to this user"})})
+    res = s.send_message(settings, TEXT)
+    assert not res.ok and len(calls) == 1 and "403" in res.error and "BOT.TOKEN" not in res.error

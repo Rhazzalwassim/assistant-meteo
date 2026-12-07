@@ -17,7 +17,8 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 LOG_DIR = PROJECT_ROOT / "logs"
 LOG_FILE = LOG_DIR / "assistant.log"
 
-SECRET_FIELDS = ("gemini_api_key", "weather_api_key", "infobip_api_key", "telegram_bot_token", "discord_webhook_url")
+SECRET_FIELDS = ("gemini_api_key", "weather_api_key", "infobip_api_key", "telegram_bot_token", "discord_webhook_url",
+                 "discord_bot_token")
 
 
 def _bool(value: str | None, default: bool = False) -> bool:
@@ -55,6 +56,8 @@ class Settings:
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
     discord_webhook_url: str = ""
+    discord_bot_token: str = ""   # si renseigné avec DISCORD_USER_ID : message privé au lieu du webhook
+    discord_user_id: str = ""     # un ou plusieurs identifiants, séparés par des virgules
 
     weather_api_key: str = ""
     city_name: str = "Casablanca"
@@ -126,6 +129,8 @@ def load_settings(env_file: str | os.PathLike | None = None, override: bool = Fa
         telegram_bot_token=e("TELEGRAM_BOT_TOKEN", "").strip(),
         telegram_chat_id=e("TELEGRAM_CHAT_ID", "").strip(),
         discord_webhook_url=e("DISCORD_WEBHOOK_URL", "").strip(),
+        discord_bot_token=e("DISCORD_BOT_TOKEN", "").strip(),
+        discord_user_id=e("DISCORD_USER_ID", "").replace(" ", ""),
         weather_api_key=e("WEATHER_API_KEY", "").strip(),
         city_name=(e("CITY_NAME") or "Casablanca").strip(),
         latitude=_float(e("LATITUDE"), 33.5731),

@@ -31,7 +31,7 @@ choix de la catégorie, détection des doublons, stockage, envoi et planificatio
 | Alternatives / en plus | Telegram Bot API, webhook Discord | gratuits, sans fenêtre de 24 h |
 | Planification | APScheduler (`CronTrigger`) | envoi quotidien à heure fixe |
 | Configuration | python-dotenv | clés dans `.env`, jamais dans le code |
-| Tests | pytest | 83 tests, toutes les API simulées |
+| Tests | pytest | 85 tests, toutes les API simulées |
 
 ## 3. Prérequis
 
@@ -64,7 +64,8 @@ Toutes les valeurs se trouvent dans `.env` (jamais commité : il figure dans `.g
 | `INFOBIP_TEMPLATE_NAME` | vide ou `meteo_quotidienne` | template approuvé (optionnel) |
 | `INFOBIP_TEMPLATE_LANGUAGE` | `fr` | langue du template |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | | si `CHANNEL` contient `telegram` |
-| `DISCORD_WEBHOOK_URL` | | si `CHANNEL` contient `discord` (secret : l'URL contient le jeton) |
+| `DISCORD_WEBHOOK_URL` | | Discord dans un salon (secret : l'URL contient le jeton) |
+| `DISCORD_BOT_TOKEN`, `DISCORD_USER_ID` | | Discord en **message privé** (prioritaire sur le webhook) |
 | `WEATHER_API_KEY` | *(votre clé)* | clé OpenWeatherMap |
 | `CITY_NAME`, `LATITUDE`, `LONGITUDE` | `Casablanca`, `33.5731`, `-7.5898` | lieu |
 | `TIMEZONE` | `Africa/Casablanca` | fuseau (définit « aujourd'hui » et l'heure d'envoi) |
@@ -127,6 +128,13 @@ Toutes les valeurs se trouvent dans `.env` (jamais commité : il figure dans `.g
 2. Donnez-lui un nom (ex. « Météo Rabat »), puis **Copier l'URL du webhook** → `DISCORD_WEBHOOK_URL=`.
    Cette URL est un **secret** : quiconque la possède peut écrire dans le salon.
 3. Ajoutez `discord` à `CHANNEL`, ex. `CHANNEL=whatsapp,telegram,discord`.
+
+**Discord en message privé (au lieu du salon)** :
+1. <https://discord.com/developers/applications> → **New Application** → onglet **Bot** → **Reset Token** → `DISCORD_BOT_TOKEN=`.
+2. **OAuth2 → URL Generator** : cochez `bot`, puis la permission **Send Messages** ; ouvrez l'URL générée et ajoutez
+   le bot à votre serveur (il doit partager un serveur avec chaque destinataire).
+3. Discord → **Paramètres → Avancés → Mode développeur**, puis clic droit sur votre nom → **Copier l'identifiant de
+   l'utilisateur** → `DISCORD_USER_ID=` (plusieurs identifiants possibles, séparés par des virgules).
 
 **Plusieurs canaux** : le message est envoyé sur chacun. Si un canal échoue (ex. Discord indisponible), le statut du jour
 reste `failed` et les exécutions de secours ne renvoient le message **qu'aux canaux manquants** : jamais de doublon
@@ -499,7 +507,7 @@ Un second workflow, `tests.yml`, lance `pytest -v` à chaque push.
 3. Dans le dépôt : **Settings → Secrets and variables → Actions → New repository secret**. Créez un secret par ligne,
    avec la valeur copiée depuis votre `.env` :
    `GEMINI_API_KEY`, `WEATHER_API_KEY`, `INFOBIP_API_KEY`, `INFOBIP_BASE_URL`, `INFOBIP_WHATSAPP_SENDER`, `WHATSAPP_TO`
-   (et `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `DISCORD_WEBHOOK_URL` si vous utilisez Telegram ou Discord).
+   (et `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `DISCORD_WEBHOOK_URL` ou `DISCORD_BOT_TOKEN` + `DISCORD_USER_ID` si vous utilisez Telegram ou Discord).
 4. Les réglages non secrets (ville, coordonnées, canal, modèle) se trouvent dans le bloc `env:` de `daily.yml` :
    modifiez-les à cet endroit.
 5. Test : **Actions → Message météo quotidien → Run workflow**. Une exécution verte affiche

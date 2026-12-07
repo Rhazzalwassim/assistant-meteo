@@ -48,7 +48,7 @@
 | `python-dotenv` | 1.0 | 1.2.2 | lecture du fichier `.env` |
 | `APScheduler` | 3.10 (< 4) | 3.11.3 | planification locale (`schedule`), facultative en production GitHub |
 | `tzdata` | **2026.3** | 2026.6 | fuseaux horaires ; ≥ 2026.3 est **obligatoire** (Maroc en UTC+0 depuis le 20/09/2026) |
-| `pytest` | 8.0 | 9.2.0 | 83 tests automatisés |
+| `pytest` | 8.0 | 9.2.0 | 85 tests automatisés |
 
 Dépendances indirectes, installées automatiquement : `urllib3`, `certifi`, `idna`, `charset-normalizer` (via requests), `tzlocal` (via APScheduler).
 
@@ -76,7 +76,7 @@ python -m venv .venv
 pip install -r requirements.txt
 copy .env.example .env            # Linux/macOS : cp .env.example .env ; À FAIRE UNE SEULE FOIS
 python scripts/check_keys.py      # vérifie chaque clé sans l'afficher
-pytest -v                         # 83 tests
+pytest -v                         # 85 tests
 python -m meteo_assistant.main run --dry-run
 ```
 

@@ -28,7 +28,7 @@ c'est plus simple qu'Infobip pour un test).
 | # | Étape | Critère de réussite | Réussi ? | Temps | Aide nécessaire ? |
 |---|---|---|---|---|---|
 | 1 | Installation | `pip install -r requirements.txt` sans erreur | ☐ | | |
-| 2 | Tests | `pytest -v` → 83 passed | ☐ | | |
+| 2 | Tests | `pytest -v` → 85 passed | ☐ | | |
 | 3 | Clés | `python scripts/check_keys.py` → tout OK | ☐ | | |
 | 4 | Dry-run | `run --dry-run` affiche un message cohérent pour **sa** ville | ☐ | | |
 | 5 | Envoi réel | message reçu sur **son** téléphone (Telegram ou WhatsApp) | ☐ | | |
