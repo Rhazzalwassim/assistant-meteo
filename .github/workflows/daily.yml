@@ -96,8 +96,8 @@ jobs:
       - name: Sauvegarder l'historique SQLite dans le dépôt
         if: always()
         run: |
-          git config user.name "meteo-bot"
-          git config user.email "meteo-bot@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -f meteo_history.db
           git diff --cached --quiet || git commit -m "Historique météo $(date -u +%F)"
           git pull --rebase --autostash
