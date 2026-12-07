@@ -13,6 +13,7 @@ import json
 import logging
 import sys
 import time
+from dataclasses import replace
 from datetime import date, datetime
 from typing import Callable
 from zoneinfo import ZoneInfo
@@ -89,7 +90,7 @@ class Assistant:
             "date": iso, "city": self.settings.city_name, "category": category, "weather": weather,
             "text": res.text, "advice": res.advice, "similarity_max": res.similarity_max,
             "attempts": res.attempts, "source": res.source, "model": res.model,
-            "channel": self.settings.channel, "status": "pending",
+            "channel": None, "status": "pending",  # channel = canaux où l'envoi a réussi
         })
         if self.settings.require_approval:
             log.info("REQUIRE_APPROVAL=true : message enregistré en 'pending' (durée %.2f s)", time.perf_counter() - t0)
@@ -110,17 +111,30 @@ class Assistant:
         return self._deliver(iso, rec["text"], time.perf_counter())
 
     def _deliver(self, iso: str, text: str, t0: float) -> dict:
-        result = self.sender(self.settings, text)
-        if result.ok:
-            self.storage.update_status(iso, "sent", result.provider_message_id, result.channel)
-            status = "sent"
+        """Envoie sur les canaux de CHANNEL qui n'ont pas encore reçu le message du jour.
+        Si un canal échoue, le statut reste « failed » et l'exécution suivante ne renvoie qu'aux canaux manquants."""
+        rec = self.storage.get_by_date(iso) or {}
+        done = [c for c in (rec.get("channel") or "").split(",") if c] if rec.get("status") == "failed" else []
+        remaining = [c for c in self.settings.channels if c not in done]
+        if done:
+            log.info("Déjà reçu sur %s : envoi seulement sur %s", ",".join(done), ",".join(remaining) or "-")
+        if remaining:
+            result = self.sender(replace(self.settings, channel=",".join(remaining)), text)
         else:
-            self.storage.update_status(iso, "failed", result.provider_message_id, result.channel)
-            status = "failed"
-        log.info("Statut d'envoi : %s (canal %s, id=%s) - durée totale %.2f s",
-                 status, result.channel, result.provider_message_id, time.perf_counter() - t0)
+            result = SendResult(True, "", None)
+        if result.ok:
+            succeeded = remaining
+        elif len(remaining) > 1:
+            succeeded = [c for c in result.channel.split(",") if c in remaining]
+        else:
+            succeeded = []
+        status = "sent" if result.ok else "failed"
+        channels = ",".join(done + succeeded)
+        self.storage.update_status(iso, status, result.provider_message_id, channels)
+        log.info("Statut d'envoi : %s (canaux réussis : %s, id=%s) - durée totale %.2f s",
+                 status, channels or "aucun", result.provider_message_id, time.perf_counter() - t0)
         return {"status": status, "text": text, "provider_message_id": result.provider_message_id,
-                "error": result.error}
+                "error": result.error, "channels": channels}
 
 
 # ====================================================================== CLI
@@ -139,8 +153,9 @@ def _print_result(res: dict, settings: Settings) -> None:
         "dry_run": "DRY-RUN : rien n'a été enregistré ni envoyé.",
         "already_sent": "Un message a déjà été envoyé aujourd'hui : rien à faire.",
         "pending": "Message en attente d'approbation. Validez-le avec : python -m meteo_assistant.main approve",
-        "sent": f"Message envoyé via {settings.channel} (id : {res.get('provider_message_id')}).",
-        "failed": f"ÉCHEC de l'envoi : {settings.mask(res.get('error') or '')}",
+        "sent": f"Message envoyé via {res.get('channels') or settings.channel} (id : {res.get('provider_message_id')}).",
+        "failed": f"ÉCHEC de l'envoi : {settings.mask(res.get('error') or '')}"
+                  + (f" (déjà reçu sur : {res['channels']})" if res.get("channels") else ""),
         "weather_error": f"ÉCHEC météo : {res.get('error')}",
         "nothing": res.get("error"),
     }

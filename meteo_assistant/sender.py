@@ -1,4 +1,8 @@
-"""Envoi du message : WhatsApp (Infobip), Telegram ou console. 3 essais, journalisation."""
+"""Envoi du message : WhatsApp (Infobip), Telegram, Discord ou console. 3 essais par canal, journalisation.
+
+CHANNEL peut contenir plusieurs canaux séparés par des virgules (ex. « whatsapp,telegram,discord ») :
+le message est envoyé sur chacun, et le résultat global n'est un succès que si tous ont réussi.
+"""
 from __future__ import annotations
 
 import logging
@@ -32,7 +36,7 @@ class SendResult:
 
 
 def whatsapp_window_warning(settings: Settings) -> str | None:
-    if settings.channel == "whatsapp" and not settings.infobip_template_name:
+    if "whatsapp" in settings.channels and not settings.infobip_template_name:
         return WHATSAPP_WINDOW_WARNING
     return None
 
@@ -97,33 +101,75 @@ def _send_telegram(settings: Settings, text: str) -> SendResult:
                       retryable=retryable)
 
 
+# ---------------------------------------------------------------- Discord (webhook)
+def _send_discord(settings: Settings, text: str) -> SendResult:
+    if not settings.discord_webhook_url:
+        return SendResult(False, "discord", error="DISCORD_WEBHOOK_URL vide", retryable=False)
+    resp = requests.post(settings.discord_webhook_url, params={"wait": "true"}, json={"content": text},
+                         timeout=settings.http_timeout)
+    if resp.status_code in (200, 204):
+        try:
+            msg_id = str(resp.json().get("id")) if resp.status_code == 200 else None
+        except ValueError:
+            msg_id = None
+        return SendResult(True, "discord", msg_id)
+    retryable = resp.status_code == 429 or resp.status_code >= 500
+    return SendResult(False, "discord", error=f"Discord HTTP {resp.status_code} : {settings.mask(resp.text[:300])}",
+                      retryable=retryable)
+
+
 def _send_console(settings: Settings, text: str) -> SendResult:
     print("\n" + "=" * 60 + "\n" + text + "\n" + "=" * 60)
     return SendResult(True, "console", "console")
 
 
-CHANNELS = {"whatsapp": _send_infobip, "telegram": _send_telegram, "console": _send_console}
+CHANNELS = {"whatsapp": _send_infobip, "telegram": _send_telegram, "discord": _send_discord,
+            "console": _send_console}
 
 
 def send_message(settings: Settings, text: str) -> SendResult:
-    """Envoie avec 3 essais max (pas de nouvel essai sur une erreur définitive : 401, REJECTED...)."""
-    fn = CHANNELS.get(settings.channel)
+    """Envoie sur chaque canal de CHANNEL. Résultat agrégé :
+    ok = tous les canaux ont réussi ; channel = canaux réussis (« whatsapp,telegram ») ;
+    provider_message_id = « canal:id » séparés par « ; » ; error = erreurs des canaux en échec."""
+    channels = settings.channels
+    if len(channels) == 1:
+        res = _send_one(settings, channels[0], text)
+        if not res.ok:  # channel = canaux réussis : aucun
+            res = SendResult(False, "", res.provider_message_id, f"{channels[0]} : {res.error}", res.retryable)
+        return res
+    if not channels:
+        return SendResult(False, "", error="CHANNEL vide", retryable=False)
+    results = [_send_one(settings, c, text) for c in channels]
+    ok_list = [r for r in results if r.ok]
+    failed = [r for r in results if not r.ok]
+    return SendResult(
+        ok=not failed,
+        channel=",".join(r.channel for r in ok_list),
+        provider_message_id="; ".join(f"{r.channel}:{r.provider_message_id}" for r in ok_list) or None,
+        error=" | ".join(f"{r.channel} : {r.error}" for r in failed) or None,
+        retryable=any(r.retryable for r in failed),
+    )
+
+
+def _send_one(settings: Settings, channel: str, text: str) -> SendResult:
+    """Un canal, 3 essais max (pas de nouvel essai sur une erreur définitive : 401, REJECTED...)."""
+    fn = CHANNELS.get(channel)
     if fn is None:
-        return SendResult(False, settings.channel, error=f"CHANNEL inconnu : {settings.channel}", retryable=False)
-    result = SendResult(False, settings.channel, error="non tenté")
+        return SendResult(False, channel, error=f"CHANNEL inconnu : {channel}", retryable=False)
+    result = SendResult(False, channel, error="non tenté")
     for attempt in range(1, MAX_SEND_TRIES + 1):
         try:
             result = fn(settings, text)
         except requests.RequestException as exc:
-            result = SendResult(False, settings.channel, error=settings.mask(f"Erreur réseau : {exc}"))
+            result = SendResult(False, channel, error=settings.mask(f"Erreur réseau : {exc}"))
         if result.ok:
-            log.info("Envoi %s réussi (essai %d/%d)", settings.channel, attempt, MAX_SEND_TRIES)
+            log.info("Envoi %s réussi (essai %d/%d)", channel, attempt, MAX_SEND_TRIES)
             return result
-        log.warning("Envoi %s échoué (essai %d/%d) : %s", settings.channel, attempt, MAX_SEND_TRIES,
+        log.warning("Envoi %s échoué (essai %d/%d) : %s", channel, attempt, MAX_SEND_TRIES,
                     settings.mask(result.error or ""))
         if not result.retryable:
             break
         if attempt < MAX_SEND_TRIES:
             _sleep(BACKOFF_BASE * attempt)
-    log.error("Envoi %s définitivement échoué : %s", settings.channel, settings.mask(result.error or ""))
+    log.error("Envoi %s définitivement échoué : %s", channel, settings.mask(result.error or ""))
     return result

@@ -8,6 +8,7 @@ OWM        : un appel /data/2.5/forecast
 Open-Meteo : un appel (secours, sans clé)
 Infobip    : GET {BASE_URL}/whatsapp/1/senders (valide la clé « App ... » et l'expéditeur) ; aucun message envoyé
 Telegram   : GET /getMe (si TELEGRAM_BOT_TOKEN est défini)
+Discord    : GET <webhook> (lit le webhook sans rien publier)
 """
 from __future__ import annotations
 
@@ -137,7 +138,7 @@ def check_infobip(s) -> None:
 
 def check_telegram(s) -> None:
     if not s.telegram_bot_token:
-        if s.channel == "telegram":
+        if "telegram" in s.channels:
             report("Telegram", False, "TELEGRAM_BOT_TOKEN vide alors que CHANNEL=telegram", s)
         return
     try:
@@ -152,6 +153,20 @@ def check_telegram(s) -> None:
         report("Telegram", False, f"réseau : {exc}", s)
 
 
+def check_discord(s) -> None:
+    if not s.discord_webhook_url:
+        if "discord" in s.channels:
+            report("Discord", False, "DISCORD_WEBHOOK_URL vide alors que CHANNEL contient discord", s)
+        return
+    try:
+        r = requests.get(s.discord_webhook_url, timeout=TIMEOUT)
+        ok = r.status_code == 200
+        detail = f"webhook « {r.json().get('name')} »" if ok else _err(r) + " -> recopier l'URL du webhook"
+        report("Discord", ok, detail, s)
+    except (requests.RequestException, ValueError) as exc:
+        report("Discord", False, f"réseau : {exc}", s)
+
+
 def main() -> int:
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -159,23 +174,24 @@ def main() -> int:
         except (AttributeError, ValueError):
             pass
     ap = argparse.ArgumentParser()
-    ap.add_argument("--send-test", action="store_true", help="envoie un vrai message de test sur CHANNEL")
+    ap.add_argument("--send-test", action="store_true", help="envoie un vrai message de test sur chaque canal de CHANNEL")
     args = ap.parse_args()
     s = load_settings()
     print(f"Vérification des clés (canal : {s.channel}) — aucune clé n'est affichée\n")
     check_gemini(s)
     check_owm(s)
     check_open_meteo(s)
-    if s.channel == "whatsapp" or s.infobip_api_key:
+    if "whatsapp" in s.channels or s.infobip_api_key:
         check_infobip(s)
     check_telegram(s)
+    check_discord(s)
     if args.send_test:
         from meteo_assistant.sender import send_message
 
         res = send_message(s, "Test de l'assistant météo : si vous lisez ceci, l'envoi fonctionne.")
         report(f"Envoi {s.channel}", res.ok, res.provider_message_id or res.error or "", s)
-    required = {"Gemini", "OpenWeather", "Open-Meteo"} | ({"Infobip"} if s.channel == "whatsapp" else set()) \
-        | ({"Telegram"} if s.channel == "telegram" else set())
+    names = {"whatsapp": "Infobip", "telegram": "Telegram", "discord": "Discord"}
+    required = {"Gemini", "OpenWeather", "Open-Meteo"} | {names[c] for c in s.channels if c in names}
     bad = [n for n, ok, _ in RESULTS if not ok and n in required]
     print("\nRésultat :", "toutes les clés nécessaires sont OK" if not bad else f"à corriger -> {', '.join(bad)}")
     return 0 if not bad else 1

@@ -3,6 +3,7 @@
 Chaque jour à **10:00 (heure du Maroc)**, un message WhatsApp avec la météo de Rabat et **un conseil original**,
 jamais répété pendant 365 jours. Le projet est hébergé sur **GitHub Actions** : aucun serveur, aucun PC allumé.
 
+- Envoi : WhatsApp (Infobip), Telegram et/ou Discord, au choix ou tous à la fois (`CHANNEL=whatsapp,telegram,discord`)
 - Météo : OpenWeatherMap (secours automatique : Open-Meteo, sans clé)
 - Rédaction : Google Gemini (REST, sortie JSON imposée), **seule** étape qui utilise l'IA
 - Catégorie, anti-doublons, stockage SQLite, envoi, planification : 100 % déterministes
@@ -25,7 +26,7 @@ jamais répété pendant 365 jours. Le projet est hébergé sur **GitHub Actions
 
 ## Installation
 
-Prérequis : Python 3.10+, Git, et des comptes Gemini, OpenWeatherMap, Infobip ou Telegram
+Prérequis : Python 3.10+, Git, et des comptes Gemini, OpenWeatherMap, Infobip, Telegram et/ou Discord
 (voir le [registre des credentials](livrables/04_REGISTRE_CREDENTIALS.md)).
 
 ```bash
@@ -36,7 +37,7 @@ python -m venv .venv
 pip install -r requirements.txt
 cp .env.example .env          # UNE SEULE FOIS, puis remplissez vos clés (Windows : copy .env.example .env)
 python scripts/check_keys.py  # vérifie chaque clé sans l'afficher
-pytest -v                     # 76 tests, aucun appel réseau
+pytest -v                     # 83 tests, aucun appel réseau
 python -m meteo_assistant.main run --dry-run
 ```
 
@@ -69,7 +70,7 @@ python -m meteo_assistant.main run --dry-run
 
 ```
 meteo_assistant/   config · weather · categories · generator · similarity · storage · sender · main
-tests/             76 tests pytest, tout simulé
+tests/             83 tests pytest, tout simulé
 scripts/           check_keys · simulate_year · list_gemini_models
 n8n/               assistant_meteo_n8n.json (export) · src/*.js (code des nœuds) · build_workflow.py · test_n8n_nodes.js
 livrables/         formulaire · architecture · environnement · credentials · transférabilité · script vidéo

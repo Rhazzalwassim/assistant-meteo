@@ -28,10 +28,10 @@ se répètent vite.
 | OpenWeatherMap (+ Open-Meteo en secours) | données météo |
 | **Google Gemini** (`gemini-3.5-flash-lite`, API REST) | **rédaction du message (seule étape IA)** |
 | SQLite | historique des messages (anti-doublons, rotation des catégories) |
-| Infobip WhatsApp API (Telegram en option) | envoi du message |
+| Infobip WhatsApp API, Telegram Bot API, webhook Discord | envoi du message (un ou plusieurs canaux) |
 | **GitHub Actions** | hébergement et déclenchement quotidien, gratuit, sans serveur |
 | n8n | version « no-code » équivalente du workflow (export JSON fourni) |
-| pytest | 76 tests automatisés |
+| pytest | 83 tests automatisés |
 | Claude Code | assistant de développement utilisé pour construire le projet |
 
 ## 3. Prérequis
@@ -78,7 +78,7 @@ Schéma complet avec les données échangées : `livrables/02_ARCHITECTURE.md`.
 6. Génération Gemini (prompt, validation, boucle de régénération, fallback)
 7. Envoi Infobip / Telegram / console
 8. Orchestration et interface en ligne de commande (`run`, `--dry-run`, `schedule`, `approve`, `history`, `stats`)
-9. Tests (76), simulation sur 365 jours, hébergement GitHub Actions, export n8n
+9. Tests (83), simulation sur 365 jours, hébergement GitHub Actions, export n8n
 
 Chaque module a été testé avant de passer au suivant. Tutoriel pas à pas : `TUTORIAL.md`.
 

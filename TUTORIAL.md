@@ -28,10 +28,10 @@ choix de la catégorie, détection des doublons, stockage, envoi et planificatio
 | Rédaction | Google Gemini (API REST, sans SDK) | sortie JSON imposée par `responseSchema` |
 | Historique | SQLite (`sqlite3`, inclus dans Python) | aucun serveur à installer |
 | WhatsApp | Infobip WhatsApp API | envoi de texte ou de template |
-| Alternative | Telegram Bot API | gratuit, sans fenêtre de 24 h |
+| Alternatives / en plus | Telegram Bot API, webhook Discord | gratuits, sans fenêtre de 24 h |
 | Planification | APScheduler (`CronTrigger`) | envoi quotidien à heure fixe |
 | Configuration | python-dotenv | clés dans `.env`, jamais dans le code |
-| Tests | pytest | 76 tests, toutes les API simulées |
+| Tests | pytest | 83 tests, toutes les API simulées |
 
 ## 3. Prérequis
 
@@ -56,14 +56,15 @@ Toutes les valeurs se trouvent dans `.env` (jamais commité : il figure dans `.g
 |---|---|---|
 | `GEMINI_API_KEY` | *(votre clé)* | clé Google AI Studio |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | modèle utilisé |
-| `CHANNEL` | `whatsapp` / `telegram` / `console` | canal d'envoi |
+| `CHANNEL` | `whatsapp` / `telegram` / `discord` / `console`, ou plusieurs : `whatsapp,telegram,discord` | canal(aux) d'envoi |
 | `INFOBIP_BASE_URL` | `https://abcd12.api.infobip.com` | URL **personnelle** de votre compte |
 | `INFOBIP_API_KEY` | *(votre clé)* | clé API Infobip |
 | `INFOBIP_WHATSAPP_SENDER` | `447860099299` | numéro expéditeur (chiffres, sans `+`) |
 | `WHATSAPP_TO` | `212612345678` | destinataire (indicatif pays, sans `+` ni `0`) |
 | `INFOBIP_TEMPLATE_NAME` | vide ou `meteo_quotidienne` | template approuvé (optionnel) |
 | `INFOBIP_TEMPLATE_LANGUAGE` | `fr` | langue du template |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | | si `CHANNEL=telegram` |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | | si `CHANNEL` contient `telegram` |
+| `DISCORD_WEBHOOK_URL` | | si `CHANNEL` contient `discord` (secret : l'URL contient le jeton) |
 | `WEATHER_API_KEY` | *(votre clé)* | clé OpenWeatherMap |
 | `CITY_NAME`, `LATITUDE`, `LONGITUDE` | `Casablanca`, `33.5731`, `-7.5898` | lieu |
 | `TIMEZONE` | `Africa/Casablanca` | fuseau (définit « aujourd'hui » et l'heure d'envoi) |
@@ -118,7 +119,18 @@ Toutes les valeurs se trouvent dans `.env` (jamais commité : il figure dans `.g
 2. BotFather renvoie un **token** → `TELEGRAM_BOT_TOKEN=`.
 3. Envoyez un message quelconque (« bonjour ») à votre bot.
 4. Ouvrez dans un navigateur `https://api.telegram.org/bot<TOKEN>/getUpdates` : relevez `"chat":{"id":123456789,...}` → `TELEGRAM_CHAT_ID=`.
-5. Mettez `CHANNEL=telegram`.
+5. Mettez `CHANNEL=telegram`, ou ajoutez-le aux autres canaux : `CHANNEL=whatsapp,telegram`.
+
+### 4.4 bis Discord (webhook, sans bot)
+
+1. Dans votre serveur Discord : clic droit sur le salon → **Modifier le salon → Intégrations → Webhooks → Nouveau webhook**.
+2. Donnez-lui un nom (ex. « Météo Rabat »), puis **Copier l'URL du webhook** → `DISCORD_WEBHOOK_URL=`.
+   Cette URL est un **secret** : quiconque la possède peut écrire dans le salon.
+3. Ajoutez `discord` à `CHANNEL`, ex. `CHANNEL=whatsapp,telegram,discord`.
+
+**Plusieurs canaux** : le message est envoyé sur chacun. Si un canal échoue (ex. Discord indisponible), le statut du jour
+reste `failed` et les exécutions de secours ne renvoient le message **qu'aux canaux manquants** : jamais de doublon
+sur un canal qui l'a déjà reçu.
 
 ### 4.5 Vérifier toutes les clés
 
@@ -299,7 +311,7 @@ flowchart TD
     L --> M{REQUIRE_APPROVAL ?}
     M -- oui --> N([Affichage, attente de 'approve'])
     N --> O
-    M -- non --> O[Envoi Infobip / Telegram / console<br/>3 essais]
+    M -- non --> O[Envoi WhatsApp / Telegram / Discord<br/>3 essais par canal]
     O -- succès --> P[(status = sent + messageId)]
     O -- échec --> Q[(status = failed)]
 ```
@@ -342,7 +354,7 @@ Codez dans cet ordre et lancez `pytest` après chaque module : tout doit passer 
    - `fallback_message()` : 4 modèles de texte par catégorie, remplis avec les vraies données. On choisit celui
      qui ressemble le moins à l'historique, et le message est enregistré avec `source='fallback'`.
 7. **`sender.py`** : Infobip (`/whatsapp/1/message/text` ou `/message/template`, en-tête `Authorization: App <clé>`),
-   Telegram (`sendMessage`), console. 3 essais, sans nouvel essai sur une erreur définitive (401, `REJECTED`).
+   Telegram (`sendMessage`), Discord (webhook), console ; plusieurs canaux possibles. 3 essais, sans nouvel essai sur une erreur définitive (401, `REJECTED`).
 8. **`main.py`** : la classe `Assistant` orchestre un cycle (`run`, `approve`). La CLI `argparse` expose
    `run [--dry-run] [--fake-weather] | schedule | approve | history --days N | stats`.
    `schedule` utilise `BlockingScheduler` + `CronTrigger(hour, minute, timezone)` avec `misfire_grace_time=3 h`
@@ -487,7 +499,7 @@ Un second workflow, `tests.yml`, lance `pytest -v` à chaque push.
 3. Dans le dépôt : **Settings → Secrets and variables → Actions → New repository secret**. Créez un secret par ligne,
    avec la valeur copiée depuis votre `.env` :
    `GEMINI_API_KEY`, `WEATHER_API_KEY`, `INFOBIP_API_KEY`, `INFOBIP_BASE_URL`, `INFOBIP_WHATSAPP_SENDER`, `WHATSAPP_TO`
-   (et `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` si vous utilisez Telegram).
+   (et `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `DISCORD_WEBHOOK_URL` si vous utilisez Telegram ou Discord).
 4. Les réglages non secrets (ville, coordonnées, canal, modèle) se trouvent dans le bloc `env:` de `daily.yml` :
    modifiez-les à cet endroit.
 5. Test : **Actions → Message météo quotidien → Run workflow**. Une exécution verte affiche

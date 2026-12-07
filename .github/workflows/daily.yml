@@ -40,8 +40,9 @@ jobs:
       WHATSAPP_TO: ${{ secrets.WHATSAPP_TO }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
       # --- Réglages non secrets ---
-      CHANNEL: whatsapp
+      CHANNEL: whatsapp # plusieurs canaux possibles : whatsapp,telegram,discord
       GEMINI_MODEL: gemini-3.5-flash-lite
       INFOBIP_TEMPLATE_NAME: ""
       INFOBIP_TEMPLATE_LANGUAGE: fr
