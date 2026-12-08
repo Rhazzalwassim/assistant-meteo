@@ -60,8 +60,8 @@ def if_node(name, pos, value):
 
 
 nodes = [
-    node("Chaque jour à 10:07", "n8n-nodes-base.scheduleTrigger", 1.2, [0, 300],
-         {"rule": {"interval": [{"field": "cronExpression", "expression": "7 10 * * *"}]}}),
+    node("Chaque jour à 11:00", "n8n-nodes-base.scheduleTrigger", 1.2, [0, 300],
+         {"rule": {"interval": [{"field": "cronExpression", "expression": "0 11 * * *"}]}}),
     code_node("Configuration et garde-fou", "01_configuration.js", [220, 300]),
     http("OpenWeatherMap (prévisions)", [440, 300], "GET", "https://api.openweathermap.org/data/2.5/forecast",
          "httpQueryAuth", "OpenWeatherMap appid",
@@ -99,7 +99,7 @@ def link(*targets):
 
 
 connections = {
-    "Chaque jour à 10:07": {"main": link(["Configuration et garde-fou"])},
+    "Chaque jour à 11:00": {"main": link(["Configuration et garde-fou"])},
     "Configuration et garde-fou": {"main": link(["OpenWeatherMap (prévisions)"])},
     "OpenWeatherMap (prévisions)": {"main": link(["Open-Meteo (UV et secours)"])},
     "Open-Meteo (UV et secours)": {"main": link(["Normaliser météo et catégorie"])},

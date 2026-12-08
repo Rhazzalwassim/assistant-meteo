@@ -7,8 +7,8 @@ Chaîne complète : **déclencheur → traitement → IA → intégrations exter
 ```mermaid
 flowchart TD
     subgraph D["1 · Déclencheur"]
-        CJ["cron-job.org<br/>chaque jour 10:00 (Africa/Casablanca)<br/>POST API workflow_dispatch"]
-        CRON["Secours : cron GitHub Actions<br/>10:07 · 10:37 · 11:17 · 12:47 UTC"]
+        CJ["cron-job.org<br/>chaque jour 11:00 (Africa/Casablanca)<br/>POST API workflow_dispatch"]
+        CRON["Secours : cron GitHub Actions<br/>11:07 · 11:37 · 12:17 · 12:47 UTC"]
     end
 
     subgraph T["2 · Traitement (Python sur GitHub Actions, déterministe)"]
@@ -76,7 +76,7 @@ sequenceDiagram
     participant GEM as Gemini
     participant OUT as WhatsApp · Telegram · Discord
 
-    CJ->>GH: 10:00 · POST /actions/workflows/daily.yml/dispatches<br/>{ref: main, inputs: {dry_run: false}}
+    CJ->>GH: 11:00 · POST /actions/workflows/daily.yml/dispatches<br/>{ref: main, inputs: {dry_run: false}}
     GH->>APP: python -m meteo_assistant.main run
     APP->>DB: SELECT status WHERE date = aujourd'hui
     DB-->>APP: aucun / sent

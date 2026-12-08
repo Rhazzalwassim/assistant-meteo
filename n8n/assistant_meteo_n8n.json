@@ -7,13 +7,13 @@
           "interval": [
             {
               "field": "cronExpression",
-              "expression": "7 10 * * *"
+              "expression": "0 11 * * *"
             }
           ]
         }
       },
-      "id": "c7ae98f3-1b54-5982-aafc-ab459edec73e",
-      "name": "Chaque jour à 10:07",
+      "id": "a1328c14-969c-5964-aa6c-819d8415ee6e",
+      "name": "Chaque jour à 11:00",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
@@ -355,7 +355,7 @@
     }
   ],
   "connections": {
-    "Chaque jour à 10:07": {
+    "Chaque jour à 11:00": {
       "main": [
         [
           {

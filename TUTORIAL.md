@@ -297,7 +297,7 @@ Réponse attendue : `candidates[0].content.parts[0].text` contient par exemple
 
 ```mermaid
 flowchart TD
-    A(["Déclenchement : cron-job.org 10:00 → GitHub Actions<br/>ou commande run"]) --> B{Message du jour<br/>déjà 'sent' ?}
+    A(["Déclenchement : cron-job.org 11:00 → GitHub Actions<br/>ou commande run"]) --> B{Message du jour<br/>déjà 'sent' ?}
     B -- oui --> Z([Ne rien faire])
     B -- non --> C[Météo OpenWeatherMap<br/>3 essais + backoff]
     C -- échec 401/429/5xx/timeout --> C2[Secours Open-Meteo]
@@ -486,7 +486,7 @@ Un petit VPS (1 vCPU, 512 Mo) suffit largement. Copiez le `.env` sur le serveur 
 
 GitHub exécute le workflow `.github/workflows/daily.yml` chaque jour, sur ses propres machines :
 
-- **10:07, 10:37, 11:17 et 12:47 UTC** (même heure au Maroc, en UTC+0 depuis le 20 septembre 2026) : cycle complet
+- **11:07, 11:37, 12:17 et 12:47 UTC** (même heure au Maroc, en UTC+0 depuis le 20 septembre 2026) : cycle complet
   `python -m meteo_assistant.main run`. GitHub peut **retarder ou sauter** une exécution planifiée, surtout à l'heure
   pile : plusieurs déclenchements à des minutes décalées servent de filet de sécurité. Seul le premier qui réussit
   envoie le message ; les suivants constatent « déjà envoyé » et ne font rien (et retentent l'envoi s'il est `failed`) ;
@@ -515,7 +515,7 @@ Un second workflow, `tests.yml`, lance `pytest -v` à chaque push.
 6. **Arrêtez tout planificateur local** (`schedule`, tâche Windows) : il utiliserait une autre base de données et
    enverrait un second message le même jour.
 
-**Déclencheur précis à 10:00 avec cron-job.org (recommandé).** Le planificateur intégré de GitHub n'est pas fiable :
+**Déclencheur précis à 11:00 avec cron-job.org (recommandé).** Le planificateur intégré de GitHub n'est pas fiable :
 le 7/12/2026, les exécutions de 07:00 et de 10:07 n'ont jamais démarré. Un service de cron externe et gratuit appelle
 donc l'API GitHub à l'heure exacte. Les crons de `daily.yml` restent en place comme secours, sans risque de doublon.
 
@@ -524,7 +524,7 @@ donc l'API GitHub à l'heure exacte. Les crons de `daily.yml` restent en place c
    *Permissions → Repository → Actions* : **Read and write** (rien d'autre). Copiez le jeton : il ne s'affiche qu'une fois.
 2. **Compte** sur <https://console.cron-job.org/signup>, puis **Create cronjob** :
    - *URL* : `https://api.github.com/repos/<utilisateur>/<depot>/actions/workflows/daily.yml/dispatches`
-   - *Execution schedule* : *Every day at* **10:00**, fuseau **Africa/Casablanca**
+   - *Execution schedule* : *Every day at* **11:00**, fuseau **Africa/Casablanca**
    - *Advanced → Request method* : **POST**
    - *Advanced → Headers* :
      `Accept: application/vnd.github+json` · `Authorization: Bearer <votre jeton>` · `X-GitHub-Api-Version: 2022-11-28`

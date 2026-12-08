@@ -7,7 +7,7 @@ Python hébergée sur GitHub Actions : mêmes API, même prompt, mêmes règles 
 
 ```mermaid
 flowchart LR
-    A["⏰ Chaque jour à 10:07"] --> B["Configuration et garde-fou<br/>(déjà envoyé ? -> stop)"]
+    A["⏰ Chaque jour à 11:00"] --> B["Configuration et garde-fou<br/>(déjà envoyé ? -> stop)"]
     B --> C["OpenWeatherMap (prévisions)"] --> D["Open-Meteo (UV et secours)"]
     D --> E["Normaliser météo et catégorie"] --> F["Préparer la requête Gemini"]
     F --> G["Gemini generateContent"] --> H["Valider le JSON et les doublons"]
@@ -21,7 +21,7 @@ flowchart LR
 
 | Python (GitHub) | n8n |
 |---|---|
-| cron GitHub Actions | nœud *Schedule Trigger* (`7 10 * * *`, fuseau du workflow : `Africa/Casablanca`) |
+| cron GitHub Actions | nœud *Schedule Trigger* (`0 11 * * *`, fuseau du workflow : `Africa/Casablanca`) |
 | `weather.py` | 2 nœuds *HTTP Request* + nœud *Code* « Normaliser » |
 | `categories.py` | nœud *Code* « Normaliser météo et catégorie » |
 | `generator.py` (prompt, boucle de 4 essais) | nœuds « Préparer » → « Gemini » → « Valider » → *IF* → *Wait* → retour à « Préparer » |

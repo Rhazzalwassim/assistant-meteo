@@ -47,7 +47,7 @@ Variables principales : `GEMINI_API_KEY`, `WEATHER_API_KEY`, `INFOBIP_API_KEY`, 
 `MAX_ATTEMPTS=4`. Le script `scripts/check_keys.py` vérifie chaque clé sans jamais l'afficher.
 
 ## 5. Entrée
-- **Déclencheur** : cron-job.org appelle l'API GitHub chaque jour à 10:00 (heure du Maroc) ; la planification GitHub Actions (10:07 + 3 horaires) sert de secours.
+- **Déclencheur** : cron-job.org appelle l'API GitHub chaque jour à 11:00 (heure du Maroc) ; la planification GitHub Actions (11:07 + 3 horaires) sert de secours.
 - **Données** : prévisions OpenWeatherMap (créneaux de 3 h), indice UV Open-Meteo, historique SQLite (catégories des 30 derniers jours, conseils des 365 derniers jours).
 - **Exemple de données normalisées** :
   `{"city": "Rabat", "temp_min": 11.4, "temp_max": 16.8, "rain_prob": 20, "rain_mm": 0.5, "uv_max": 3.8, "description": "légère pluie"}`
@@ -104,7 +104,7 @@ Résultats de la simulation sur 365 jours (`python scripts/simulate_year.py`) :
 | Gemini écrivait « samedi » un dimanche | le prompt ne donnait que la date | jour de la semaine calculé en Python et ajouté au prompt |
 | Message enregistré au mauvais jour | **le Maroc est passé en UTC+0 le 20/09/2026** ; base des fuseaux locale périmée | `tzdata ≥ 2026.3` imposé partout, horaires recalés |
 | Message WhatsApp accepté mais non reçu | numéro de test Infobip : il faut d'abord envoyer le mot-clé, puis respecter la fenêtre de 24 h | envoi du mot-clé, puis « ok » quotidien ; Telegram proposé comme alternative |
-| Aucun envoi à 07:00 ni à 10:07 | le planificateur de GitHub Actions n'est pas garanti : il a sauté les exécutions | déclencheur externe cron-job.org (API `workflow_dispatch`) à 10:00, + 4 crons GitHub de secours, idempotents grâce à la règle « un envoi par jour » |
+| Aucun envoi à 07:00 ni à 10:07 | le planificateur de GitHub Actions n'est pas garanti : il a sauté les exécutions | déclencheur externe cron-job.org (API `workflow_dispatch`) à 11:00, + 4 crons GitHub de secours, idempotents grâce à la règle « un envoi par jour » |
 | Clés invalides après déplacement du projet | `.env` écrasé par le modèle `.env.example` | `.env` reconstruit, et avertissement ajouté dans la documentation |
 
 ## 11. Hébergement

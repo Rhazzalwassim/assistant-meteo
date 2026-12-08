@@ -1,6 +1,6 @@
 # Assistant météo quotidien intelligent
 
-Chaque jour à **10:00 (heure du Maroc)**, un message WhatsApp avec la météo de Rabat et **un conseil original**,
+Chaque jour à **11:00 (heure du Maroc)**, un message WhatsApp avec la météo de Rabat et **un conseil original**,
 jamais répété pendant 365 jours. Le projet est hébergé sur **GitHub Actions** : aucun serveur, aucun PC allumé.
 
 - Envoi : WhatsApp (Infobip), Telegram et/ou Discord, au choix ou tous à la fois (`CHANNEL=whatsapp,telegram,discord`)
@@ -60,8 +60,8 @@ python -m meteo_assistant.main run --dry-run
 | `node n8n/test_n8n_nodes.js` | tests du code des nœuds n8n (10 scénarios) |
 
 ### En production (GitHub Actions)
-- **cron-job.org** déclenche [`daily.yml`](.github/workflows/daily.yml) à **10:00 précises** (heure du Maroc) via l'API GitHub (voir `TUTORIAL.md` § 12 C).
-- Secours : planification GitHub à 10:07, 10:37, 11:17 et 12:47 UTC (le Maroc est en UTC+0). Seule la première exécution réussie envoie le message.
+- **cron-job.org** déclenche [`daily.yml`](.github/workflows/daily.yml) à **11:00 précises** (heure du Maroc) via l'API GitHub (voir `TUTORIAL.md` § 12 C).
+- Secours : planification GitHub à 11:07, 11:37, 12:17 et 12:47 UTC (le Maroc est en UTC+0). Seule la première exécution réussie envoie le message.
 - Test manuel : onglet **Actions → Message météo quotidien → Run workflow** (dry-run coché par défaut).
 - Rapport de chaque exécution dans l'onglet Actions ; e-mail de GitHub en cas d'échec.
 - Clés : *Settings → Secrets and variables → Actions*. Réglages (ville, canal, modèle) : bloc `env:` du workflow.

@@ -9,7 +9,7 @@
 | Hébergement | **GitHub Actions** (dépôt privé `assistant-meteo`), aucun serveur ni PC requis |
 | Machine d'exécution | `ubuntu-latest` (machine virtuelle GitHub, recréée à chaque exécution) |
 | Python | 3.11 (installé par `actions/setup-python@v5`) |
-| Déclencheur | cron `7 10 * * *` (+ secours à 10:37, 11:17, 12:47 UTC). Le Maroc est en UTC+0 depuis le 20/09/2026 |
+| Déclencheur | cron-job.org à 11:00 (+ crons GitHub de secours à 11:07, 11:37, 12:17, 12:47 UTC). Le Maroc est en UTC+0 depuis le 20/09/2026 |
 | Durée d'une exécution | environ 15 à 20 s (installation comprise) |
 | Persistance | `meteo_history.db` (SQLite) commité dans le dépôt après chaque exécution |
 | Secrets | GitHub → Settings → Secrets and variables → Actions (chiffrés, jamais affichés dans les logs) |
