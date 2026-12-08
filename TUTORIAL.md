@@ -137,7 +137,7 @@ Toutes les valeurs se trouvent dans `.env` (jamais commité : il figure dans `.g
    l'utilisateur** → `DISCORD_USER_ID=` (plusieurs identifiants possibles, séparés par des virgules).
 
 **Plusieurs canaux** : le message est envoyé sur chacun. Si un canal échoue (ex. Discord indisponible), le statut du jour
-reste `failed` et les exécutions de secours ne renvoient le message **qu'aux canaux manquants** : jamais de doublon
+reste `failed` et les exécutions suivantes (relance manuelle) ne renvoient le message **qu'aux canaux manquants** : jamais de doublon
 sur un canal qui l'a déjà reçu.
 
 ### 4.5 Vérifier toutes les clés
@@ -517,7 +517,8 @@ Un second workflow, `tests.yml`, lance `pytest -v` à chaque push.
 
 **Déclencheur précis à 11:00 avec cron-job.org (recommandé).** Le planificateur intégré de GitHub n'est pas fiable :
 le 7/12/2026, les exécutions de 07:00 et de 10:07 n'ont jamais démarré. Un service de cron externe et gratuit appelle
-donc l'API GitHub à l'heure exacte. Les crons de `daily.yml` restent en place comme secours, sans risque de doublon.
+donc l'API GitHub à l'heure exacte. `daily.yml` n'a plus de `schedule` : le 8/12/2026, GitHub a lancé un cron en retard
+à 02:38 et le message est parti en pleine nuit. cron-job.org est désormais le **seul** déclencheur.
 
 1. **Jeton GitHub** : <https://github.com/settings/personal-access-tokens/new> (*Fine-grained token*).
    Nom `cron-job-meteo`, expiration au choix (1 an max), *Repository access* → **Only select repositories** → votre dépôt,

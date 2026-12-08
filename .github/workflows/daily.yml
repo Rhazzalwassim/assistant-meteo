@@ -1,18 +1,12 @@
 # Envoi quotidien autonome, hébergé par GitHub (aucun serveur, aucun PC allumé).
 #
-# Heures en UTC. Depuis le 20 septembre 2026, le Maroc est en UTC+0 toute l'année (tzdata >= 2026c).
-#   Plusieurs déclenchements, à des minutes décalées (pas « :00 », heure la plus chargée chez GitHub) :
-#   GitHub peut retarder OU SAUTER une exécution planifiée. Seule la première qui réussit envoie le message :
-#   les suivantes voient « déjà envoyé aujourd'hui » et ne font rien.
+# Déclenché UNIQUEMENT par cron-job.org, chaque jour à 11:00 (heure du Maroc), via l'API workflow_dispatch.
+# Pas de « schedule » GitHub : le 7-8/12/2026, GitHub a lancé ses crons avec ~14 h de retard
+# (message reçu à 02:38). Un envoi par jour au maximum (règle « déjà envoyé aujourd'hui »).
 name: Message météo quotidien
 
 on:
-  schedule:
-    - cron: "7 11 * * *"   # secours si cron-job.org (11:00) n’a pas déclenché
-    - cron: "37 11 * * *"  # filet de sécurité si GitHub a sauté le précédent
-    - cron: "17 12 * * *"
-    - cron: "47 12 * * *"
-  workflow_dispatch: # bouton « Run workflow » pour tester à la main
+  workflow_dispatch: # appelé par cron-job.org à 11:00, ou bouton « Run workflow » pour tester
     inputs:
       dry_run:
         description: "Dry-run : génère le message sans l'envoyer ni l'enregistrer"

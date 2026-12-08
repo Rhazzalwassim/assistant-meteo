@@ -61,7 +61,7 @@ python -m meteo_assistant.main run --dry-run
 
 ### En production (GitHub Actions)
 - **cron-job.org** déclenche [`daily.yml`](.github/workflows/daily.yml) à **11:00 précises** (heure du Maroc) via l'API GitHub (voir `TUTORIAL.md` § 12 C).
-- Secours : planification GitHub à 11:07, 11:37, 12:17 et 12:47 UTC (le Maroc est en UTC+0). Seule la première exécution réussie envoie le message.
+- Pas de planification GitHub (`schedule`) : GitHub la retardait de plusieurs heures (message reçu à 02:38). Un seul envoi par jour, à 11:00.
 - Test manuel : onglet **Actions → Message météo quotidien → Run workflow** (dry-run coché par défaut).
 - Rapport de chaque exécution dans l'onglet Actions ; e-mail de GitHub en cas d'échec.
 - Clés : *Settings → Secrets and variables → Actions*. Réglages (ville, canal, modèle) : bloc `env:` du workflow.

@@ -8,7 +8,6 @@ Chaîne complète : **déclencheur → traitement → IA → intégrations exter
 flowchart TD
     subgraph D["1 · Déclencheur"]
         CJ["cron-job.org<br/>chaque jour 11:00 (Africa/Casablanca)<br/>POST API workflow_dispatch"]
-        CRON["Secours : cron GitHub Actions<br/>11:07 · 11:37 · 12:17 · 12:47 UTC"]
     end
 
     subgraph T["2 · Traitement (Python sur GitHub Actions, déterministe)"]
@@ -39,7 +38,6 @@ flowchart TD
     end
 
     CJ --> GUARD
-    CRON -.-> GUARD
     GUARD -- oui --> REP
     GUARD -- non --> W
     W <--> OWM

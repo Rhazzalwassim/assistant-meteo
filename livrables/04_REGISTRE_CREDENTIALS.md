@@ -36,7 +36,7 @@ Ces valeurs sont **personnelles** (numéros de téléphone) mais ne sont pas des
 | `CITY_NAME`, `LATITUDE`, `LONGITUDE` | `Rabat`, `34.0209`, `-6.8416` | lieu de la météo | `env:` |
 | `TIMEZONE` | `Africa/Casablanca` | définit « aujourd'hui » | `env:` |
 | `LANGUAGE` | `fr` | langue du message | `env:` |
-| `SEND_HOUR`, `SEND_MINUTE` | `10`, `0` | heure d'envoi (mode `schedule` local uniquement ; sur GitHub, c'est le `cron`) | `.env` |
+| `SEND_HOUR`, `SEND_MINUTE` | `7`, `0` | heure d'envoi (mode `schedule` local uniquement ; sur GitHub, c'est cron-job.org à 11:00) | `.env` |
 | `SIMILARITY_THRESHOLD` | `0.55` | seuil de doublon | `env:` |
 | `MAX_ATTEMPTS` | `4` | essais de génération avant fallback | `env:` |
 | `REQUIRE_APPROVAL` | `false` | validation humaine avant envoi | `env:` |
