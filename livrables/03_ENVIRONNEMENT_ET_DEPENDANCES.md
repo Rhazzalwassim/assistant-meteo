@@ -6,7 +6,7 @@
 
 | Élément | Valeur |
 |---|---|
-| Hébergement | **GitHub Actions** (dépôt privé `assistant-meteo`), aucun serveur ni PC requis |
+| Hébergement | **GitHub Actions** (dépôt public `assistant-meteo`, secrets chiffrés), aucun serveur ni PC requis |
 | Machine d'exécution | `ubuntu-latest` (machine virtuelle GitHub, recréée à chaque exécution) |
 | Python | 3.11 (installé par `actions/setup-python@v5`) |
 | Déclencheur | cron-job.org à 11:00 (seul déclencheur, appel `workflow_dispatch`). Le Maroc est en UTC+0 depuis le 20/09/2026 |
@@ -36,7 +36,9 @@
 | Open-Meteo | secours météo + indice UV | gratuite, sans clé |
 | Google Gemini (`gemini-3.5-flash-lite`) | rédaction du message | gratuite (Google AI Studio) |
 | Infobip WhatsApp | envoi du message | compte d'essai, expéditeur de test partagé |
-| Telegram Bot API | canal alternatif | gratuite |
+| Telegram Bot API | envoi du message (bot @meteo_rabat_bot) | gratuite |
+| Discord (bot) | envoi du message en privé (webhook en secours) | gratuite |
+| cron-job.org | déclenchement quotidien à 11:00 | gratuite |
 
 ## 2. Dépendances
 
@@ -44,7 +46,7 @@
 
 | Paquet | Version minimale | Version testée | Rôle |
 |---|---|---|---|
-| `requests` | 2.31 | 2.32.5 | appels HTTP (météo, Gemini, Infobip, Telegram) |
+| `requests` | 2.31 | 2.32.5 | appels HTTP (météo, Gemini, Infobip, Telegram, Discord) |
 | `python-dotenv` | 1.0 | 1.2.2 | lecture du fichier `.env` |
 | `APScheduler` | 3.10 (< 4) | 3.11.3 | planification locale (`schedule`), facultative en production GitHub |
 | `tzdata` | **2026.3** | 2026.6 | fuseaux horaires ; ≥ 2026.3 est **obligatoire** (Maroc en UTC+0 depuis le 20/09/2026) |
